@@ -42,8 +42,51 @@ impl RazerPacket {
         }
     }
 
+    /// The CRC is computed here from the serialized bytes and written at offset 0x58
+    pub fn serialize(&self) -> [u8; 90] {
+        let mut buf = [0u8; 90];
+        buf[0] = self.status;
+        buf[1] = self.transaction_id;
+        let rp = self.remaining_packets.to_be_bytes();
+        buf[2] = rp[0];
+        buf[3] = rp[1];
+        buf[4] = self.protocol_type;
+        buf[5] = self.data_size;
+        buf[6] = self.command_class;
+        buf[7] = self.command_id;
+        buf[8..88].copy_from_slice(&self.arguments);
+        buf[88] = Self::compute_crc(&buf);
+        buf[89] = self.reserved;
+        buf
+    }
+
+    /// The `crc` field is set to the byte stored at offset 0x58 as-is, no recomputation
+    pub fn from_bytes(data: &[u8; 90]) -> Self {
+        let mut arguments = [0u8; 80];
+        arguments.copy_from_slice(&data[8..88]);
+
+        Self {
+            status: data[0],
+            transaction_id: data[1],
+            remaining_packets: u16::from_be_bytes([data[2], data[3]]),
+            protocol_type: data[4],
+            data_size: data[5],
+            command_class: data[6],
+            command_id: data[7],
+            arguments,
+            crc: data[88],
+            reserved: data[89],
+        }
+    }
+
     /// CRC = XOR of bytes at indices 2..88 (inclusive of 2, exclusive of 88)
     pub fn compute_crc(packet: &[u8; 90]) -> u8 {
         packet[2..88].iter().fold(0u8, |acc, &b| acc ^ b)
+    }
+
+    pub fn verify_crc(&self) -> bool {
+        let buf = self.serialize();
+        let expected = Self::compute_crc(&buf);
+        self.crc == expected
     }
 }
