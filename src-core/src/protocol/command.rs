@@ -230,3 +230,101 @@ impl RazerPacket {
     }
 }
 
+impl RazerPacket {
+
+    pub fn get_firmware_version() -> RazerPacket {
+        RazerPacket::new(0x00, 0x81, 0x02)
+    }
+
+    pub fn get_serial_number() -> RazerPacket {
+        RazerPacket::new(0x00, 0x82, 0x16)
+    }
+
+    pub fn get_device_mode() -> RazerPacket {
+        RazerPacket::new(0x00, 0x84, 0x02)
+    }
+
+    pub fn set_device_mode(mode: u8, param: u8) -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x00, 0x04, 0x02);
+        pkt.arguments[0] = mode;
+        pkt.arguments[1] = param;
+        pkt
+    }
+
+    pub fn set_poll_rate(rate: u8) -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x00, 0x05, 0x01);
+        pkt.arguments[0] = rate;
+        pkt
+    }
+
+    pub fn get_poll_rate() -> RazerPacket {
+        RazerPacket::new(0x00, 0x85, 0x01)
+    }
+
+    pub fn set_dpi_xy(dpi_x: u16, dpi_y: u16) -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x04, 0x05, 0x07);
+        pkt.arguments[0] = 0x00;
+        pkt.arguments[1] = (dpi_x >> 8) as u8;
+        pkt.arguments[2] = (dpi_x & 0xFF) as u8;
+        pkt.arguments[3] = (dpi_y >> 8) as u8;
+        pkt.arguments[4] = (dpi_y & 0xFF) as u8;
+        pkt
+    }
+
+    pub fn get_dpi_xy() -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x04, 0x85, 0x07);
+        pkt.arguments[0] = 0x00;
+        pkt
+    }
+
+    pub fn set_dpi_stages(active_stage: u8, stages: &[(u16, u16)]) -> RazerPacket {
+        let count = stages.len().min(5);
+        let data_size = 2 + (count as u8 * 7);
+        let mut pkt = RazerPacket::new(0x04, 0x06, data_size);
+        pkt.arguments[0] = 0x00;
+        pkt.arguments[1] = active_stage + 1; // 1-indexed
+        for (i, &(dpi_x, dpi_y)) in stages.iter().enumerate().take(count) {
+            let offset = 2 + i * 7;
+            pkt.arguments[offset] = (i + 1) as u8;
+            pkt.arguments[offset + 1] = (dpi_x >> 8) as u8;
+            pkt.arguments[offset + 2] = (dpi_x & 0xFF) as u8;
+            pkt.arguments[offset + 3] = (dpi_y >> 8) as u8;
+            pkt.arguments[offset + 4] = (dpi_y & 0xFF) as u8;
+            // offset+5 and offset+6 remain zero
+        }
+        pkt
+    }
+
+    pub fn get_battery_level() -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x07, 0x80, 0x02);
+        pkt.arguments[0] = 0x00;
+        pkt
+    }
+
+    pub fn get_charging_status() -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x07, 0x84, 0x02);
+        pkt.arguments[0] = 0x00;
+        pkt
+    }
+
+    pub fn set_scroll_mode(mode: u8) -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x02, 0x14, 0x02);
+        pkt.arguments[0] = 0x00;
+        pkt.arguments[1] = mode;
+        pkt
+    }
+
+    pub fn set_scroll_acceleration(enabled: u8) -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x02, 0x16, 0x02);
+        pkt.arguments[0] = 0x00;
+        pkt.arguments[1] = enabled;
+        pkt
+    }
+
+    pub fn set_scroll_smart_reel(enabled: u8) -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x02, 0x18, 0x02);
+        pkt.arguments[0] = 0x00;
+        pkt.arguments[1] = enabled;
+        pkt
+    }
+}
