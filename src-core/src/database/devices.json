@@ -1,0 +1,27 @@
+{
+  "devices": [
+    {
+      "name": "Razer Huntsman Mini",
+      "code": "RZ03-0339",
+      "pids": [
+        { "pid": "0x0257", "variant": "US" },
+        { "pid": "0x0269", "variant": "JP" }
+      ],
+      "type": "keyboard",
+      "connection": "wired",
+      "transaction_id": "0x1F",
+      "api": "extended",
+      "matrix": { "rows": 6, "cols": 22 },
+      "layout": "60%",
+      "features": {
+        "lighting": ["static", "breathing", "spectrum", "wave", "reactive", "starlight", "custom_frame", "none"],
+        "brightness": true,
+        "game_mode": true,
+        "macro_keys": false,
+        "key_remapping": true
+      },
+      "wait_us": [600, 800],
+      "quirks": []
+    }
+  ]
+}
