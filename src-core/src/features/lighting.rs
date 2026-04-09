@@ -121,3 +121,49 @@ impl LightingEffect {
     }
 }
 
+pub struct LightingEngine;
+
+impl LightingEngine {
+    pub fn apply_effect(
+        device: &RazerDevice,
+        effect: &LightingEffect,
+        led: u8,
+    ) -> Result<(), RazerError> {
+        let packet = effect.to_packet(VARSTORE, led);
+        device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
+        Ok(())
+    }
+
+    pub fn preview_effect(
+        device: &RazerDevice,
+        effect: &LightingEffect,
+        led: u8,
+    ) -> Result<(), RazerError> {
+        let packet = effect.to_packet(NOSTORE, led);
+        device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
+        Ok(())
+    }
+
+    pub fn apply_effect_all_zones(
+        device: &RazerDevice,
+        effect: &LightingEffect,
+        zones: &[u8],
+    ) -> Result<(), RazerError> {
+        for &led in zones {
+            Self::apply_effect(device, effect, led)?;
+        }
+        Ok(())
+    }
+
+    pub fn set_brightness(device: &RazerDevice, led: u8, level: u8) -> Result<(), RazerError> {
+        let packet = RazerPacket::ext_set_brightness(VARSTORE, led, level);
+        device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
+        Ok(())
+    }
+
+    pub fn get_brightness(device: &RazerDevice, led: u8) -> Result<u8, RazerError> {
+        let packet = RazerPacket::ext_get_brightness(VARSTORE, led);
+        let response = device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
+        Ok(response.brightness())
+    }
+}
