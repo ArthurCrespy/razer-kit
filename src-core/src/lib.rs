@@ -1,4 +1,3 @@
-//! razer-kit-core
 
 pub mod database;
 pub mod error;
