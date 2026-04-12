@@ -320,3 +320,160 @@ fn execute_action(action: &KeyAction) -> bool {
 /// [`KeyRemapper::stop`] sets an `AtomicBool` flag and attempts to join the thread
 /// It can only check the flag between events so it will exit on the next keyboard
 /// event after `stop()` is called (or when the OS terminates the process)
+pub struct KeyRemapper {
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl KeyRemapper {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub fn start(mappings: Vec<KeyMapping>) -> Result<Self, RazerError> {
+        use rdev::{grab, Key};
+        use std::collections::HashMap;
+
+        let mut table: HashMap<Key, KeyAction> = HashMap::new();
+        for mapping in &mappings {
+            match parse_keycode(&mapping.source.0) {
+                Some(key) => {
+                    table.insert(key, mapping.action.clone());
+                }
+                None => {
+                    log::warn!(
+                        "KeyRemapper: unknown source keycode {:?}, mapping ignored",
+                        mapping.source.0
+                    );
+                }
+            }
+        }
+
+        let active_mapping_count = table.len();
+
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let clone_flag = Arc::clone(&stop_flag);
+
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
+
+        let handle = thread::Builder::new()
+            .name("razer-kit-keyremap".to_string())
+            .spawn(move || {
+                log::info!("KeyRemapper: grab thread started");
+
+                let result = grab(move |event| {
+                    if clone_flag.load(Ordering::Relaxed) {
+                        log::info!("KeyRemapper: stop flag set, exiting grab callback");
+                        return Some(event);
+                    }
+
+                    if let rdev::EventType::KeyPress(key) = event.event_type {
+                        if let Some(action) = table.get(&key) {
+                            let swallow = execute_action(action);
+                            if swallow {
+                                return None;
+                            }
+                        }
+                    }
+
+                    Some(event)
+                });
+
+                match result {
+                    Ok(()) => log::info!("KeyRemapper: grab thread finished"),
+                    Err(e) => {
+                        let msg = format!("{e:?}");
+                        log::error!("KeyRemapper: grab error: {}", msg);
+                        let _ = tx.try_send(Err(msg));
+                    }
+                }
+            })
+            .map_err(|e| RazerError::RemapError(format!("thread spawn failed: {e}")))?;
+
+        // Wait up to 200ms for the grab thread to report an early init failure
+        // If grab() fails later the error is only logged because the receiver has already timed out
+        use std::time::Duration;
+        if let Ok(Err(msg)) = rx.recv_timeout(Duration::from_millis(200)) {
+            return Err(RazerError::RemapError(msg));
+        }
+
+        log::info!(
+            "KeyRemapper: started with {} active mappings",
+            active_mapping_count
+        );
+        Ok(Self {
+            stop: stop_flag,
+            handle: Some(handle),
+        })
+    }
+
+    /// Signals the grab thread to stop and waits for it to exit
+    /// Blocks until the thread observes the stop flag on its next event
+    /// May block indefinitely if no keyboard event arrives
+    pub fn stop(mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        log::info!("KeyRemapper: stop requested — thread will exit on the next keyboard event");
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for KeyRemapper {
+    /// Signal the grab thread to stop and detach it
+    /// The thread keeps intercepting until a keypress or process exit
+    /// Call stop() explicitly to wait for it
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keycode_roundtrip_serde() {
+        let mapping = KeyMapping {
+            source: KeyCode("KeyA".to_string()),
+            action: KeyAction::Keystroke(KeyCode("KeyB".to_string())),
+        };
+        let json = serde_json::to_string(&mapping).unwrap();
+        let back: KeyMapping = serde_json::from_str(&json).unwrap();
+        assert_eq!(mapping, back);
+    }
+
+    #[test]
+    fn key_action_variants_serde() {
+        let actions = vec![
+            KeyAction::Disable,
+            KeyAction::Keystroke(KeyCode("F5".to_string())),
+            KeyAction::Shortcut(vec![
+                KeyCode("ControlLeft".to_string()),
+                KeyCode("KeyC".to_string()),
+            ]),
+            KeyAction::LaunchApp("/usr/bin/open".to_string()),
+        ];
+        for action in &actions {
+            let json = serde_json::to_string(action).unwrap();
+            let back: KeyAction = serde_json::from_str(&json).unwrap();
+            assert_eq!(action, &back);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn parse_keycode_known_keys() {
+        assert!(parse_keycode("KeyA").is_some());
+        assert!(parse_keycode("ShiftLeft").is_some());
+        assert!(parse_keycode("F12").is_some());
+        assert!(parse_keycode("Space").is_some());
+        assert!(parse_keycode("Num0").is_some());
+        assert!(parse_keycode("UpArrow").is_some());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn parse_keycode_unknown_returns_none() {
+        assert!(parse_keycode("NotAKey").is_none());
+        assert!(parse_keycode("").is_none());
+        assert!(parse_keycode("F99").is_none());
+    }
+}
