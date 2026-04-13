@@ -1,3 +1,3 @@
-# Architecture
+# razer-kit Architecture
 
-TBD.
+> To be completed in Phase 7.
