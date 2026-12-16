@@ -5,7 +5,7 @@ use razer_kit_core::features::lighting::{ColorMode, LightingEffect};
 use razer_kit_core::features::mapping::{KeyAction, KeyCode, KeyMapping, Layer};
 use razer_kit_core::profile::manager::ProfileManager;
 use razer_kit_core::profile::profile::{DeviceProfile, Profile};
-use razer_kit_core::profile::storage;
+use razer_kit_core::profile::{storage, transfer};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -226,4 +226,70 @@ fn apply_profile_skips_unresolved_pids() {
     })
     .unwrap();
     assert!(applied.is_empty());
+}
+
+// ── export / import ──────────────────────────────────────────────────────────
+
+#[test]
+fn export_then_import_with_free_id_keeps_the_id() {
+    let home = TempHome::new("import-free");
+    let p = sample_profile_two_devices();
+    let file = home.dir.join("out.json");
+    transfer::export_profile_to(&p, &file).unwrap();
+
+    let imported = transfer::import_profile_from(&file, &[]).unwrap();
+    assert_eq!(imported.id, p.id);
+    assert_eq!(imported.name, p.name);
+    assert_eq!(imported.devices.len(), 2);
+    assert_eq!(storage::load_profile(p.id).unwrap().name, p.name);
+}
+
+#[test]
+fn import_with_used_id_gets_a_new_id_and_is_saved() {
+    let home = TempHome::new("import-used");
+    let p = sample_profile_two_devices();
+    let file = home.dir.join("out.json");
+    transfer::export_profile_to(&p, &file).unwrap();
+
+    let imported = transfer::import_profile_from(&file, &[p.id]).unwrap();
+    assert_ne!(imported.id, p.id);
+    assert_eq!(imported.name, p.name);
+    assert!(storage::load_profile(imported.id).is_ok());
+    assert!(storage::load_profile(p.id).is_err());
+}
+
+#[test]
+fn import_invalid_json_is_a_clear_error() {
+    let home = TempHome::new("import-invalid");
+    let file = home.dir.join("bad.json");
+    std::fs::write(&file, "{ not json").unwrap();
+    let err = transfer::import_profile_from(&file, &[]).unwrap_err();
+    assert!(
+        err.to_string().contains("not a valid profile file"),
+        "got: {err}"
+    );
+    assert!(storage::load_all_profiles().unwrap().is_empty());
+}
+
+#[test]
+fn export_all_to_zip_has_one_unique_file_per_profile() {
+    let home = TempHome::new("zip");
+    let mut a = Profile::new("Gaming");
+    let b = Profile::new("Gaming");
+    let c = Profile::new("a/b:c");
+    a.devices.insert(0x0257, sample_device_profile(0x0257));
+    let file = home.dir.join("all.zip");
+    transfer::export_all_to_zip(&[a.clone(), b, c], &file).unwrap();
+
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&file).unwrap()).unwrap();
+    let mut names: Vec<String> = (0..archive.len())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
+        .collect();
+    names.sort();
+    assert_eq!(names, vec!["Gaming (2).json", "Gaming.json", "a_b_c.json"]);
+
+    let mut json = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("Gaming.json").unwrap(), &mut json).unwrap();
+    let back: Profile = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.id, a.id);
 }

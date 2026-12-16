@@ -12,6 +12,10 @@ use razer_kit_core::features::lighting::{
 };
 use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
+use razer_kit_core::links::Link;
+use razer_kit_core::profile::transfer::{
+    export_all_to_zip, export_profile_to, import_profile_from,
+};
 use razer_kit_core::profile::{
     delete_profile as core_delete_profile, load_all_profiles, profile_to_apply_on_connect,
     save_profile as core_save_profile, DeviceProfile, Profile, ProfileManager,
@@ -19,7 +23,11 @@ use razer_kit_core::profile::{
 use razer_kit_core::protocol::command::BACKLIGHT_LED;
 use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
 use razer_kit_core::storage::settings::{Settings, SettingsPatch, Theme};
+use razer_kit_core::storage::{config_dir, profiles_dir};
+use razer_kit_core::udev::{udev_install_command, udev_rules_installed};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 use crate::util::now_iso;
 
@@ -911,6 +919,177 @@ pub fn update_settings(
 #[tauri::command]
 pub fn get_hid_log() -> Vec<HidLogEntry> {
     HID_LOG.entries()
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppInfoDto {
+    pub version: String,
+    pub license: String,
+    pub os: String,
+    pub config_dir: String,
+    pub udev_installed: Option<bool>,
+    pub udev_command: Option<String>,
+}
+
+#[tauri::command]
+pub fn get_app_info() -> AppInfoDto {
+    let os = if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        "other"
+    };
+    let on_linux = cfg!(target_os = "linux");
+    AppInfoDto {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        license: "GPL-3.0".to_string(),
+        os: os.to_string(),
+        config_dir: "~/.config/razer-kit".to_string(),
+        udev_installed: on_linux.then(udev_rules_installed),
+        udev_command: on_linux.then(udev_install_command),
+    }
+}
+
+fn find_profile(state: &AppState, profile_id: &str) -> Result<Profile, String> {
+    let uuid =
+        Uuid::parse_str(profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
+    state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|p| p.id == uuid)
+        .cloned()
+        .ok_or_else(|| format!("profile not found: {profile_id}"))
+}
+
+fn file_name_for(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    format!("{cleaned}.json")
+}
+
+/// Ask where to save a profile as JSON; `false` when the dialog is cancelled.
+#[tauri::command]
+pub async fn export_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<bool, String> {
+    let profile = find_profile(&state, &profile_id)?;
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Profile", &["json"])
+        .set_file_name(file_name_for(&profile.name))
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    to_string_err(export_profile_to(&profile, &path))?;
+    Ok(true)
+}
+
+/// Ask where to save every profile as a zip; `false` when cancelled.
+#[tauri::command]
+pub async fn export_all_profiles(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let profiles = state.profiles.lock().unwrap().clone();
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Zip archive", &["zip"])
+        .set_file_name("razer-kit-profiles.zip")
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    to_string_err(export_all_to_zip(&profiles, &path))?;
+    Ok(true)
+}
+
+/// Ask for a profile file and import it; `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn import_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ProfileDto>, String> {
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Profile", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    let existing: Vec<Uuid> = state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    let profile = to_string_err(import_profile_from(&path, &existing))?;
+    state.profiles.lock().unwrap().push(profile.clone());
+    Ok(Some(ProfileDto::from(profile)))
+}
+
+#[tauri::command]
+pub fn reveal_config_dir(app: AppHandle) -> Result<(), String> {
+    let dir = to_string_err(config_dir())?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reveal_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), String> {
+    let profile = find_profile(&state, &profile_id)?;
+    let path = to_string_err(profiles_dir())?.join(format!("{}.json", profile.id));
+    app.opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| e.to_string())
+}
+
+/// Ask for an application; `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn pick_application(app: AppHandle) -> Result<Option<String>, String> {
+    let mut dialog = app.dialog().file();
+    if cfg!(target_os = "macos") {
+        dialog = dialog
+            .set_directory("/Applications")
+            .add_filter("Application", &["app"]);
+    }
+    let Some(path) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub fn open_link(app: AppHandle, link: Link) -> Result<(), String> {
+    app.opener()
+        .open_url(link.url(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

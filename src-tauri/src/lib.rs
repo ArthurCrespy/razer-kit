@@ -40,6 +40,8 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(state)
         .setup(|app| {
             tray::create_tray(app)?;
@@ -62,6 +64,14 @@ pub fn run() {
             commands::update_settings,
             commands::reset_settings,
             commands::get_hid_log,
+            commands::get_app_info,
+            commands::export_profile,
+            commands::import_profile,
+            commands::export_all_profiles,
+            commands::reveal_config_dir,
+            commands::reveal_profile,
+            commands::pick_application,
+            commands::open_link,
             commands::get_launch_at_login,
             commands::set_launch_at_login,
             commands::get_device_state,
