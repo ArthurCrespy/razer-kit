@@ -1116,25 +1116,33 @@ pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> 
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub fn start_macro_recording(state: State<'_, AppState>) -> Result<(), String> {
-    let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
-    // A session left running (e.g. the editor was closed mid-recording) is
-    // discarded instead of blocking every future recording.
-    drop(slot.take());
-    let rec =
-        razer_kit_core::features::macros::MacroRecorder::start().map_err(|e| e.to_string())?;
-    *slot = Some(rec);
-    Ok(())
+pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let started = {
+        let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
+        // A session left running (e.g. the editor was closed mid-recording) is
+        // discarded instead of blocking every future recording.
+        drop(slot.take());
+        razer_kit_core::features::macros::MacroRecorder::start().map(|rec| *slot = Some(rec))
+    };
+    crate::tray::refresh(&app);
+    started.map_err(|e| e.to_string())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
 pub fn stop_macro_recording(
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<razer_kit_core::features::macros::Macro, String> {
-    let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
-    let rec = slot.take().ok_or_else(|| "not recording".to_string())?;
-    Ok(rec.stop())
+    let rec = state
+        .macro_recorder
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or_else(|| "not recording".to_string())?;
+    let recorded = rec.stop();
+    crate::tray::refresh(&app);
+    Ok(recorded)
 }
 
 #[tauri::command]

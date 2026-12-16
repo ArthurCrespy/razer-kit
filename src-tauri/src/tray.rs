@@ -1,9 +1,10 @@
+use tauri::image::Image;
 use tauri::menu::{
     CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu,
     SubmenuBuilder,
 };
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle, Emitter, Manager, Wry};
+use tauri::{include_image, App, AppHandle, Emitter, Manager, Wry};
 use uuid::Uuid;
 
 use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection};
@@ -23,6 +24,54 @@ const ID_EFFECT_WAVE: &str = "effect_wave";
 const ID_EFFECT_SPECTRUM: &str = "effect_spectrum";
 const ID_EFFECT_BREATHING: &str = "effect_breathing";
 const ID_EFFECT_OFF: &str = "effect_off";
+
+/// macOS tints the icon itself. Elsewhere the panel colour is unknown, so the
+/// icon uses a grey with at least 3:1 contrast on both black and white.
+const TINTED_BY_SYSTEM: bool = cfg!(target_os = "macos");
+const PANEL_GREY: [u8; 3] = [0x8d, 0x8f, 0x8a];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrayState {
+    Connected,
+    NoDevice,
+    Recording,
+}
+
+impl TrayState {
+    fn new(devices: &[String], recording: bool) -> Self {
+        match (recording, devices) {
+            (true, _) => Self::Recording,
+            (false, []) => Self::NoDevice,
+            (false, _) => Self::Connected,
+        }
+    }
+
+    fn template(self) -> Image<'static> {
+        match self {
+            Self::Connected => include_image!("icons/tray/trayTemplate@2x.png"),
+            Self::NoDevice => include_image!("icons/tray/tray-no-deviceTemplate@2x.png"),
+            Self::Recording => include_image!("icons/tray/tray-recordingTemplate@2x.png"),
+        }
+    }
+
+    fn icon(self) -> Image<'static> {
+        if TINTED_BY_SYSTEM {
+            self.template()
+        } else {
+            tint(&self.template(), PANEL_GREY)
+        }
+    }
+}
+
+/// `icon` with every pixel in `color`, transparency kept.
+fn tint(icon: &Image<'_>, [r, g, b]: [u8; 3]) -> Image<'static> {
+    let rgba = icon
+        .rgba()
+        .chunks_exact(4)
+        .flat_map(|pixel| [r, g, b, pixel[3]])
+        .collect();
+    Image::new_owned(rgba, icon.width(), icon.height())
+}
 
 /// Menu items kept in managed state: on Linux a tray menu cannot be replaced
 /// once set, so its items are changed in place.
@@ -78,7 +127,7 @@ pub fn create_tray(app: &mut App) -> tauri::Result<()> {
 }
 
 fn build_tray(app: &AppHandle<Wry>) -> tauri::Result<()> {
-    let status = MenuItemBuilder::with_id(ID_STATUS, current_status_label(app))
+    let status = MenuItemBuilder::with_id(ID_STATUS, status_label(&[]))
         .enabled(false)
         .build(app)?;
 
@@ -113,11 +162,7 @@ fn build_tray(app: &AppHandle<Wry>) -> tauri::Result<()> {
         .build()?;
 
     let tray = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(
-            app.default_window_icon()
-                .cloned()
-                .unwrap_or_else(|| tauri::image::Image::new_owned(vec![0u8; 4], 1, 1)),
-        )
+        .icon_templated(TrayState::NoDevice.icon())
         .menu(&menu)
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .build(app)?;
@@ -144,7 +189,7 @@ pub fn set_visible(app: &AppHandle<Wry>, visible: bool) {
     }
 }
 
-/// Bring the status label and the Profiles list up to date. Reads the app
+/// Bring the icon, the status label and the Profiles list up to date. Reads the app
 /// state first and only then touches the menu, so no `AppState` mutex is held
 /// while calling menu APIs.
 pub fn refresh(app: &AppHandle<Wry>) {
@@ -161,8 +206,22 @@ pub fn refresh(app: &AppHandle<Wry>) {
         .map(|p| (p.id, p.name.clone()))
         .collect();
     let active = state.settings.lock().unwrap().active_profile_id;
-    let label = current_status_label(app);
+    let recording = state.macro_recorder.lock().unwrap().is_some();
+    let (devices, label) = match state.device_manager.scan() {
+        Ok(list) => {
+            let names: Vec<String> = list.into_iter().map(|d| d.name).collect();
+            let label = status_label(&names);
+            (names, label)
+        }
+        Err(_) => (Vec::new(), "HID unavailable".to_string()),
+    };
 
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let icon = TrayState::new(&devices, recording).icon();
+        if let Err(e) = tray.set_icon_templated(Some(icon)) {
+            log::warn!("tray: updating the icon failed: {e}");
+        }
+    }
     if let Err(e) = handles.status.set_text(label) {
         log::warn!("tray: updating the status label failed: {e}");
     }
@@ -303,14 +362,6 @@ fn apply_quick_effect(app: &AppHandle<Wry>, effect: QuickEffect) {
     }
 }
 
-fn current_status_label(app: &AppHandle<Wry>) -> String {
-    let state = app.state::<AppState>();
-    match state.device_manager.scan() {
-        Ok(list) => status_label(&list.into_iter().map(|d| d.name).collect::<Vec<_>>()),
-        Err(_) => "HID unavailable".to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +395,39 @@ mod tests {
     fn no_active_profile_checks_nothing() {
         let profiles = vec![(id(1), "a".to_string())];
         assert!(profile_entries(&profiles, None).iter().all(|e| !e.checked));
+    }
+
+    #[test]
+    fn the_icon_shows_recording_first_then_the_devices() {
+        let device = ["a".to_string()];
+        assert_eq!(TrayState::new(&device, false), TrayState::Connected);
+        assert_eq!(TrayState::new(&[], false), TrayState::NoDevice);
+        assert_eq!(TrayState::new(&device, true), TrayState::Recording);
+        assert_eq!(TrayState::new(&[], true), TrayState::Recording);
+    }
+
+    #[test]
+    fn every_state_has_its_own_single_colour_icon() {
+        let states = [
+            TrayState::Connected,
+            TrayState::NoDevice,
+            TrayState::Recording,
+        ];
+        let icons = states.map(TrayState::template);
+        for (i, icon) in icons.iter().enumerate() {
+            assert_eq!(icon.width(), icon.height());
+            assert!(icon
+                .rgba()
+                .chunks_exact(4)
+                .all(|p| p[3] == 0 || p[..3] == [0, 0, 0]));
+            assert!(icons[..i].iter().all(|other| other.rgba() != icon.rgba()));
+        }
+    }
+
+    #[test]
+    fn tinting_keeps_the_transparency() {
+        let icon = Image::new_owned(vec![0, 0, 0, 255, 0, 0, 0, 40], 2, 1);
+        assert_eq!(tint(&icon, [1, 2, 3]).rgba(), [1, 2, 3, 255, 1, 2, 3, 40]);
     }
 
     #[test]
