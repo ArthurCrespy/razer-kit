@@ -16,8 +16,8 @@
         "title": "razer-kit",
         "width": 1280,
         "height": 880,
-        "minWidth": 640,
-        "minHeight": 560,
+        "minWidth": 1244,
+        "minHeight": 732,
         "visible": false,
         "decorations": true,
         "resizable": true
