@@ -43,7 +43,7 @@ export const layoutKeys = () => rows.flat();
 
 export const keyName = (key) => key.label.trim() || key.id;
 
-const tallClass = (key) => (key.h === 2 ? "app-key-tall" : "");
+const shapeClass = (key) => (key.shape ? `app-key-${key.shape}` : "");
 
 /**
  * KeyboardDeck markup. `describe(key)` returns
@@ -54,7 +54,7 @@ export function deckHtml({ describe, interactive = false, label, style = "" }) {
   const keyHtml = (key) => {
     const { led = null, className = "", pressed = null, disabled = false, aria = keyName(key) } = describe(key);
     const toggle = pressed == null ? "" : ` aria-pressed="${pressed}"`;
-    const shared = `class="rk-key ${tallClass(key)} ${className}" data-key="${esc(key.id)}" data-w="${key.w}"${led ? ` style="--led: ${led}"` : ""}`;
+    const shared = `class="rk-key ${shapeClass(key)}${className}" data-key="${esc(key.id)}" data-w="${key.w}"${led ? ` style="--led: ${led}"` : ""}`;
     const legend = esc(key.label.trim());
     return interactive
       ? `<button type="button" ${shared} data-focus="key-${esc(key.id)}" aria-label="${esc(aria)}"${toggle}${disabled ? " disabled" : ""}>${legend}</button>`
@@ -70,7 +70,7 @@ export function deckHtml({ describe, interactive = false, label, style = "" }) {
 
 /** The unlit silhouette shown while no device is connected. */
 export function silhouetteHtml() {
-  const keyHtml = (key) => `<span class="${tallClass(key)}" style="flex-grow: ${key.w}"></span>`;
+  const keyHtml = (key) => `<span class="${shapeClass(key)}" style="flex-grow: ${key.w}"></span>`;
   const gapHtml = (units) => `<i class="app-key-gap" style="flex-grow: ${units}"></i>`;
   return `
     <div class="app-silhouette" aria-hidden="true">

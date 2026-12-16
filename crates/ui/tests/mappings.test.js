@@ -21,7 +21,17 @@ test("layout keys have one LED each, inside the 5 x 15 matrix", () => {
   }
 });
 
-test("every layout row is 15 units wide, gaps and tall keys included", () => {
+test("an ISO Enter overhangs its stem by a quarter unit", () => {
+  const enters = [ansi, iso].flatMap((layout) => layout.keys
+    .filter((key) => key.shape === "iso-enter")
+    .map((enter) => ({ enter, below: layout.keys.filter((key) => key.row === enter.row + 1) })));
+  assert.ok(enters.length > 0);
+  for (const { enter, below } of enters) {
+    assert.equal(Math.max(...below.map((key) => key.col + key.w)), enter.col + 0.25);
+  }
+});
+
+test("every layout row is 15 units wide, gaps included", () => {
   const widths = (layout) => layoutRows(layout).map((row) => {
     const cells = [];
     rowHtml(row, (key) => cells.push(key.w), (units) => cells.push(units));

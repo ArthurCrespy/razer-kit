@@ -31,7 +31,7 @@
     { "id": "KeyP",        "label": "P",    "row": 1, "col": 10.5, "w": 1,    "led": [1, 11] },
     { "id": "BracketLeft", "label": "[",    "row": 1, "col": 11.5, "w": 1,    "led": [1, 12] },
     { "id": "BracketRight","label": "]",    "row": 1, "col": 12.5, "w": 1,    "led": [1, 13] },
-    { "id": "Enter",       "label": "Enter","row": 1, "col": 13.75,"w": 1.25, "h": 2, "led": [2, 14] },
+    { "id": "Enter",       "label": "Enter","row": 1, "col": 13.5, "w": 1.5,  "shape": "iso-enter", "led": [2, 14] },
 
     { "id": "CapsLock",    "label": "Caps", "row": 2, "col": 0,    "w": 1.75, "led": [2, 1] },
     { "id": "KeyA",        "label": "A",    "row": 2, "col": 1.75, "w": 1,    "led": [2, 2] },
