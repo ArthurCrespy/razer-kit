@@ -50,6 +50,7 @@ b { font-weight: 600; }
 .app-deck button.rk-key:disabled { cursor: not-allowed; }
 .app-deck .rk-key:focus-visible { outline-color: var(--led-mint); }
 .app-key-gap { flex: 1 1 0; min-width: 0; }
+.app-deck .app-key-gap:last-child { box-sizing: border-box; padding: 0 var(--space-8); border: solid transparent; border-width: 0 1.5px; }
 .app-deck .app-key-tall { position: relative; z-index: 1; height: calc(2 * var(--size-key) + var(--space-6)); margin-bottom: calc(-1 * (var(--size-key) + var(--space-6))); }
 .app-deck-bar {align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .app-legend { display: flex; align-items: center; gap: var(--space-8); color: var(--ink-secondary); }
