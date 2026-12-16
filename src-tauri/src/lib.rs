@@ -175,23 +175,27 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                         }
                     }
                     commands::apply_on_connect(&app_state, pid);
+                    tray::refresh(&app_for_state);
                 }
                 DeviceEvent::Disconnected(pid) => {
                     // Remove the cached open handle so the next open attempt reopens fresh.
                     app_state.open_devices.lock().unwrap().remove(&pid);
 
-                    let mut store = app_state.device_states.lock().unwrap();
-                    store.set_connected(pid, false, util::now_iso());
-                    if let Err(e) = store.save() {
-                        log::warn!("hotplug: DeviceStore::save failed: {e}");
-                    }
-                    if let Some(ds) = store.get(pid) {
-                        let dto = commands::DeviceStateDto::from(ds);
-                        drop(store);
-                        if let Err(e) = app_for_state.emit("device-state-changed", dto) {
-                            log::warn!("hotplug: emit device-state-changed failed: {e}");
+                    {
+                        let mut store = app_state.device_states.lock().unwrap();
+                        store.set_connected(pid, false, util::now_iso());
+                        if let Err(e) = store.save() {
+                            log::warn!("hotplug: DeviceStore::save failed: {e}");
+                        }
+                        if let Some(ds) = store.get(pid) {
+                            let dto = commands::DeviceStateDto::from(ds);
+                            drop(store);
+                            if let Err(e) = app_for_state.emit("device-state-changed", dto) {
+                                log::warn!("hotplug: emit device-state-changed failed: {e}");
+                            }
                         }
                     }
+                    tray::refresh(&app_for_state);
                 }
             }
         });

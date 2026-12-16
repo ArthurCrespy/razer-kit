@@ -751,7 +751,11 @@ pub fn get_profiles(state: State<'_, AppState>) -> Vec<ProfileDto> {
 }
 
 #[tauri::command]
-pub fn save_profile(state: State<'_, AppState>, profile: ProfileDto) -> Result<(), String> {
+pub fn save_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile: ProfileDto,
+) -> Result<(), String> {
     let core_profile = Profile::try_from(profile)?;
     to_string_err(core_save_profile(&core_profile))?;
     {
@@ -771,6 +775,7 @@ pub fn save_profile(state: State<'_, AppState>, profile: ProfileDto) -> Result<(
             restart_remapper(&state, &core_profile);
         }
     }
+    crate::tray::refresh(&app);
     Ok(())
 }
 
@@ -821,6 +826,7 @@ pub(crate) fn apply_profile_by_id(
     ) {
         log::warn!("emit profile-applied failed: {e}");
     }
+    crate::tray::refresh(app);
     Ok(())
 }
 
@@ -834,14 +840,17 @@ pub fn apply_profile(
 }
 
 #[tauri::command]
-pub fn delete_profile(state: State<'_, AppState>, profile_id: String) -> Result<(), String> {
+pub fn delete_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), String> {
     let uuid =
         Uuid::parse_str(&profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
 
     to_string_err(core_delete_profile(uuid))?;
 
-    let mut list = state.profiles.lock().unwrap();
-    list.retain(|p| p.id != uuid);
+    state.profiles.lock().unwrap().retain(|p| p.id != uuid);
 
     let was_active = {
         let mut settings = state.settings.lock().unwrap();
@@ -860,6 +869,7 @@ pub fn delete_profile(state: State<'_, AppState>, profile_id: String) -> Result<
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = was_active;
 
+    crate::tray::refresh(&app);
     Ok(())
 }
 
@@ -870,14 +880,19 @@ pub fn get_settings(state: State<'_, AppState>) -> SettingsDto {
 
 #[tauri::command]
 pub fn update_settings(
+    app: AppHandle,
     state: State<'_, AppState>,
     patch: SettingsPatch,
 ) -> Result<SettingsDto, String> {
-    let mut guard = state.settings.lock().unwrap();
-    guard.apply_patch(&patch);
-    to_string_err(guard.save())?;
-    HID_LOG.set_enabled(guard.hid_log);
-    Ok(SettingsDto::from(&*guard))
+    let dto = {
+        let mut guard = state.settings.lock().unwrap();
+        guard.apply_patch(&patch);
+        to_string_err(guard.save())?;
+        HID_LOG.set_enabled(guard.hid_log);
+        SettingsDto::from(&*guard)
+    };
+    crate::tray::set_visible(&app, dto.show_in_menu_bar);
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -1009,6 +1024,7 @@ pub async fn import_profile(
         .collect();
     let profile = to_string_err(import_profile_from(&path, &existing))?;
     state.profiles.lock().unwrap().push(profile.clone());
+    crate::tray::refresh(&app);
     Ok(Some(ProfileDto::from(profile)))
 }
 
@@ -1065,6 +1081,7 @@ pub fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Sett
         HID_LOG.set_enabled(guard.hid_log);
         SettingsDto::from(&*guard)
     };
+    crate::tray::set_visible(&app, dto.show_in_menu_bar);
     app.autolaunch().disable().map_err(|e| e.to_string())?;
     Ok(dto)
 }
