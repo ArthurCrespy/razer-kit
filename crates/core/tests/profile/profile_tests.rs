@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use razer_kit_core::features::lighting::{ColorMode, LightingEffect};
+use razer_kit_core::features::lighting::{ColorMode, KeyColor, LightingEffect};
 use razer_kit_core::features::mapping::{KeyAction, KeyCode, KeyMapping, Layer};
 use razer_kit_core::profile::manager::ProfileManager;
 use razer_kit_core::profile::profile::{DeviceProfile, Profile};
@@ -79,6 +79,7 @@ fn sample_device_profile(pid: u16) -> DeviceProfile {
         }],
         macros: Vec::new(),
         hypershift_key: Some(KeyCode("Function".into())),
+        custom_keys: Vec::new(),
     }
 }
 
@@ -146,6 +147,7 @@ fn device_profile_without_hypershift_fields_loads() {
     }"#;
     let dp: DeviceProfile = serde_json::from_str(json).unwrap();
     assert!(dp.hypershift_key.is_none());
+    assert!(dp.custom_keys.is_empty());
     assert_eq!(dp.key_mappings[0].layer, Layer::Standard);
 }
 
@@ -155,6 +157,25 @@ fn hypershift_key_and_layer_survive_roundtrip() {
     let back: DeviceProfile = serde_json::from_str(&serde_json::to_string(&dp).unwrap()).unwrap();
     assert_eq!(back.hypershift_key, Some(KeyCode("Function".into())));
     assert_eq!(back.key_mappings[0].layer, Layer::Hypershift);
+}
+
+#[test]
+fn painted_keys_survive_other_effects_and_the_disk() {
+    let keys = vec![KeyColor {
+        row: 1,
+        col: 2,
+        r: 3,
+        g: 4,
+        b: 5,
+    }];
+    let mut dp = DeviceProfile::default_for(0x0257);
+    dp.set_lighting(LightingEffect::Custom { keys: keys.clone() });
+    assert!(dp.custom_keys.is_empty());
+    dp.set_lighting(LightingEffect::None);
+    dp.set_lighting(LightingEffect::Static { r: 1, g: 1, b: 1 });
+    let back: DeviceProfile = serde_json::from_str(&serde_json::to_string(&dp).unwrap()).unwrap();
+    assert_eq!(back.lighting, LightingEffect::Static { r: 1, g: 1, b: 1 });
+    assert_eq!(back.custom_keys, keys);
 }
 
 // ── JSON round-trip ──────────────────────────────────────────────────────────

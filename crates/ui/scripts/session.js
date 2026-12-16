@@ -8,7 +8,7 @@ import { state } from "./state.js";
 import { createDraft } from "./utils/draft.js";
 import { newId } from "./utils/id.js";
 import { sendLatest } from "./utils/latest.js";
-import { defaultDeviceProfile } from "./utils/lighting.js";
+import { defaultDeviceProfile, lightingPatch } from "./utils/lighting.js";
 
 export const draft = createDraft();
 
@@ -94,7 +94,7 @@ const previewBrightness = sendLatest((pid, level) => api.setBrightness(pid, leve
 const stopPreviews = () => Promise.all([previewLighting.cancel(), previewBrightness.cancel()]);
 
 export function editLighting(lighting) {
-  draft.update({ lighting });
+  draft.update(lightingPatch(draft.get(), lighting));
   if (isLive()) previewLighting(currentPid(), lighting);
 }
 

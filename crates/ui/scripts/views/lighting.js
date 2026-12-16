@@ -8,8 +8,8 @@ import { icon } from "../icons.js";
 import { currentPid, draft, editBrightness, editLighting, isKeyboard } from "../session.js";
 import { onAction, pressed, setHtml } from "../utils/dom.js";
 import {
-  controlsToLighting, defaultControls, effectById, EFFECTS, levelToPercent, lightingToControls,
-  percentToLevel, rgbToHex, sliderToSpeed, speedToSlider, SWATCHES, swatchName,
+  controlsToLighting, effectById, EFFECTS, levelToPercent, percentToLevel, profileToControls, rgbToHex,
+  sliderToSpeed, speedToSlider, SWATCHES, swatchName,
 } from "../utils/lighting.js";
 import { cyclesPerSecond, haloColor, haloMoves, keyLed } from "../utils/preview.js";
 
@@ -30,17 +30,13 @@ export function paintKey(keys, led, rgb) {
 }
 
 export function mountLighting(root) {
-  let controls = readControls();
+  let controls = profileToControls(draft.get());
   let slot = "color1";
   let stroke = null;
   let editing = false;
   let cycles = 0;
   let lastFrame = null;
   let frameRequest = null;
-
-  function readControls() {
-    return { ...defaultControls(), ...lightingToControls(draft.get()?.lighting) };
-  }
 
   const effect = () => effectById(controls.effect);
   const brightness = () => levelToPercent(draft.get().brightness);
@@ -303,7 +299,7 @@ export function mountLighting(root) {
 
   const unsubscribe = draft.subscribe(() => {
     if (editing || !draft.get()) return;
-    controls = readControls();
+    controls = profileToControls(draft.get());
     render();
   });
 

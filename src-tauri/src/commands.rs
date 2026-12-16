@@ -363,7 +363,7 @@ pub(crate) fn record_lighting(
     lighting: LightingEffect,
 ) -> Result<(), String> {
     let stored = update_device_state(state, pid, |ds| ds.last_lighting = Some(lighting.clone()));
-    let profiled = update_active_profile_device(state, pid, |dp| dp.lighting = lighting);
+    let profiled = update_active_profile_device(state, pid, |dp| dp.set_lighting(lighting));
     stored.and(profiled)
 }
 

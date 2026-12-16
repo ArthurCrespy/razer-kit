@@ -79,6 +79,17 @@ export function lightingToControls(l) {
   return out;
 }
 
+/** `DeviceProfile` fields to change for a new effect: the painted keys of a custom one are never lost. */
+export function lightingPatch(profile, lighting) {
+  if (lighting.type === "custom") return { lighting, custom_keys: [] };
+  const { lighting: previous, custom_keys: kept = [] } = profile;
+  return { lighting, custom_keys: previous.type === "custom" ? previous.keys : kept };
+}
+
+/** Controls of a `DeviceProfile`, its painted keys included whatever its effect. */
+export const profileToControls = (profile) =>
+  ({ ...defaultControls(), keys: profile?.custom_keys ?? [], ...lightingToControls(profile?.lighting) });
+
 /** The device counts speed from 1 (fast) up to 3 or 4 (slow); the slider goes the other way. */
 export const speedToSlider = (speed, speeds) => speeds + 1 - Math.min(speed, speeds);
 export const sliderToSpeed = (value, speeds) => speeds + 1 - value;
@@ -109,6 +120,7 @@ export function defaultDeviceProfile(pid, ds = null) {
   return {
     pid,
     lighting: ds?.last_lighting ?? { ...DEFAULT_LIGHTING },
+    custom_keys: [],
     brightness: ds?.last_brightness ?? 255,
     dpi_x: dpiX,
     dpi_y: dpiY,
