@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use razer_kit_core::features::lighting::{ColorMode, LightingEffect};
-use razer_kit_core::features::mapping::{KeyAction, KeyCode, KeyMapping};
+use razer_kit_core::features::mapping::{KeyAction, KeyCode, KeyMapping, Layer};
 use razer_kit_core::profile::manager::ProfileManager;
 use razer_kit_core::profile::profile::{DeviceProfile, Profile};
 use razer_kit_core::profile::storage;
@@ -74,8 +74,10 @@ fn sample_device_profile(pid: u16) -> DeviceProfile {
         key_mappings: vec![KeyMapping {
             source: KeyCode("CapsLock".into()),
             action: KeyAction::Keystroke(KeyCode("Escape".into())),
+            layer: Layer::Hypershift,
         }],
         macros: Vec::new(),
+        hypershift_key: Some(KeyCode("Function".into())),
     }
 }
 
@@ -128,6 +130,30 @@ fn default_for_has_spectrum_and_full_brightness() {
     assert_eq!(dp.brightness, 255);
     assert!(dp.dpi_x.is_none());
     assert!(dp.key_mappings.is_empty());
+    assert!(dp.hypershift_key.is_none());
+}
+
+#[test]
+fn device_profile_without_hypershift_fields_loads() {
+    let json = r#"{
+        "pid": 599,
+        "lighting": { "type": "spectrum" },
+        "brightness": 255,
+        "key_mappings": [
+            { "source": "CapsLock", "action": { "keystroke": "Escape" } }
+        ]
+    }"#;
+    let dp: DeviceProfile = serde_json::from_str(json).unwrap();
+    assert!(dp.hypershift_key.is_none());
+    assert_eq!(dp.key_mappings[0].layer, Layer::Standard);
+}
+
+#[test]
+fn hypershift_key_and_layer_survive_roundtrip() {
+    let dp = sample_device_profile(0x0257);
+    let back: DeviceProfile = serde_json::from_str(&serde_json::to_string(&dp).unwrap()).unwrap();
+    assert_eq!(back.hypershift_key, Some(KeyCode("Function".into())));
+    assert_eq!(back.key_mappings[0].layer, Layer::Hypershift);
 }
 
 // ── JSON round-trip ──────────────────────────────────────────────────────────

@@ -204,9 +204,11 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
 
     let mut mappings = Vec::new();
     let mut macros = Vec::new();
+    let mut hypershift_keys = Vec::new();
     for dp in profile.devices.values() {
         mappings.extend(dp.key_mappings.clone());
         macros.extend(dp.macros.clone());
+        hypershift_keys.extend(dp.hypershift_key.clone());
     }
 
     if mappings.is_empty() {
@@ -214,7 +216,7 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
         return;
     }
 
-    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros) {
+    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys) {
         Ok(rem) => {
             if let Ok(mut slot) = state.key_remapper.lock() {
                 *slot = Some(rem);
