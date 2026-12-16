@@ -62,7 +62,7 @@ impl Animator {
     }
 
     /// Stop every animation and return the effect each device was showing.
-    fn take_all(&self) -> Vec<(u16, LightingEffect)> {
+    pub fn take_all(&self) -> Vec<(u16, LightingEffect)> {
         self.lock()
             .drain()
             .map(|(pid, animation)| (pid, animation.effect().clone()))
@@ -127,16 +127,6 @@ pub fn spawn(app: AppHandle) {
             std::thread::sleep(FRAME_INTERVAL.saturating_sub(frame_start.elapsed()));
         }
     });
-}
-
-/// Hand the animated devices back to the firmware version of their effect, so
-/// that they do not stay frozen on the last frame once the app has quit.
-pub fn release_devices(state: &AppState) {
-    for (pid, effect) in state.animator.take_all() {
-        if let Err(e) = commands::send_effect(state, pid, &effect, false) {
-            log::warn!("animation: releasing 0x{pid:04X} failed: {e}");
-        }
-    }
 }
 
 #[cfg(test)]

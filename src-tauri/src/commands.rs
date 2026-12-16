@@ -28,6 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::animator::Animator;
+use crate::release::Previews;
 use crate::util::now_iso;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -158,6 +159,7 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     pub device_states: Mutex<DeviceStore>,
     pub animator: Animator,
+    pub previews: Previews,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -200,6 +202,7 @@ impl AppState {
             settings: Mutex::new(settings),
             device_states: Mutex::new(device_states),
             animator: Animator::default(),
+            previews: Previews::default(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             macro_recorder: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -424,6 +427,7 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
     for pid in &applied {
         if let (Some(device), Some(dp)) = (open.get(pid), profile.devices.get(pid)) {
             state.animator.show(device, &dp.lighting);
+            state.previews.forget(*pid);
         }
     }
     Ok(applied)
@@ -438,6 +442,9 @@ pub(crate) fn apply_lighting(
     lighting: &LightingEffect,
     persistent: bool,
 ) -> Result<(), RazerError> {
+    if !persistent {
+        state.previews.mark(pid);
+    }
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
         if persistent || !Animator::renders(device, lighting) {
@@ -458,6 +465,26 @@ pub(crate) fn send_effect(
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
         send_to_zones(device, &zones, lighting, persistent)
+    })
+}
+
+/// Send the brightness `level` to every LED zone of `pid`.
+pub(crate) fn send_brightness(
+    state: &AppState,
+    pid: u16,
+    level: u8,
+    persistent: bool,
+) -> Result<(), RazerError> {
+    let zones = led_zones_for(state, pid);
+    with_device(state, pid, |device| {
+        for &led in &zones {
+            if persistent {
+                LightingEngine::set_brightness(device, led, level)?;
+            } else {
+                LightingEngine::preview_brightness(device, led, level)?;
+            }
+        }
+        Ok(())
     })
 }
 
@@ -753,17 +780,10 @@ pub fn set_brightness(
     persistent: Option<bool>,
 ) -> Result<(), String> {
     let persistent = persistent.unwrap_or(true);
-    let zones = led_zones_for(&state, pid);
-    to_string_err(with_device(&state, pid, |device| {
-        for &led in &zones {
-            if persistent {
-                LightingEngine::set_brightness(device, led, level)?;
-            } else {
-                LightingEngine::preview_brightness(device, led, level)?;
-            }
-        }
-        Ok(())
-    }))?;
+    if !persistent {
+        state.previews.mark(pid);
+    }
+    to_string_err(send_brightness(&state, pid, level, persistent))?;
     if persistent {
         record_brightness(&state, pid, level)?;
         emit_device_state_changed(&app, &state, pid);

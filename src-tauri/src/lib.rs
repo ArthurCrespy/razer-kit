@@ -1,5 +1,6 @@
 pub mod animator;
 pub mod commands;
+pub mod release;
 pub mod tray;
 pub mod util;
 
@@ -113,7 +114,7 @@ pub fn run() {
                 tray::show_main_window(app);
             }
             if let tauri::RunEvent::Exit = event {
-                animator::release_devices(&app.state::<AppState>());
+                release::release_devices(&app.state::<AppState>());
             }
         });
 }
@@ -218,6 +219,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                 }
                 DeviceEvent::Disconnected(pid) => {
                     app_state.animator.forget(pid);
+                    app_state.previews.forget(pid);
                     // Remove the cached open handle so the next open attempt reopens fresh.
                     app_state.open_devices.lock().unwrap().remove(&pid);
 
