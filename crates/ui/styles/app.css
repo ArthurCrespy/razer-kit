@@ -89,7 +89,7 @@ b { font-weight: 600; }
 /* Lighting */
 .app-grid-lighting { align-items: start; }
 .rk-swatch:disabled { opacity: 0.45; cursor: not-allowed; }
-.app-swatch-custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red) border-box; }
+.app-swatch-custom { background: conic-gradient(var(--led-coral), var(--led-amber), var(--led-mint), var(--led-blue), var(--led-violet), var(--led-coral)) border-box; }
 .rk-slider input:disabled { opacity: 0.45; }
 .cp { display: flex; flex-direction: column; gap: var(--space-12); }
 .cp-sv { --cp-hue: red; position: relative; height: 150px; border-radius: var(--radius-lg); background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--cp-hue)); cursor: crosshair; touch-action: none; }
