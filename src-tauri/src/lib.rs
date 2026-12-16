@@ -1,4 +1,5 @@
 pub mod animator;
+pub mod brightness;
 pub mod commands;
 pub mod release;
 pub mod tray;
@@ -75,7 +76,7 @@ pub fn run() {
             commands::get_device_info,
             commands::set_lighting,
             commands::set_brightness,
-            commands::get_brightness,
+            commands::read_brightness_change,
             commands::get_profiles,
             commands::save_profile,
             commands::apply_profile,
@@ -220,6 +221,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                 DeviceEvent::Disconnected(pid) => {
                     app_state.animator.forget(pid);
                     app_state.previews.forget(pid);
+                    app_state.brightness_watch.forget(pid);
                     // Remove the cached open handle so the next open attempt reopens fresh.
                     app_state.open_devices.lock().unwrap().remove(&pid);
 

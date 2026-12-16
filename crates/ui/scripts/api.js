@@ -26,6 +26,7 @@ export const api = {
   getBattery:(pid) => invoke("get_battery", { pid }),
   setLighting: (pid, lighting, persistent = true) => invoke("set_lighting", { pid, lighting, persistent }),
   setBrightness: (pid, level, persistent = true) => invoke("set_brightness", { pid, level, persistent }),
+  readBrightnessChange: (pid) => invoke("read_brightness_change", { pid }),
 
   getProfiles: () => invoke("get_profiles"),
   saveProfile: (profile) => invoke("save_profile", { profile }),

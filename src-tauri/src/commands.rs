@@ -28,6 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::animator::Animator;
+use crate::brightness::BrightnessWatch;
 use crate::release::Previews;
 use crate::util::now_iso;
 
@@ -160,6 +161,7 @@ pub struct AppState {
     pub device_states: Mutex<DeviceStore>,
     pub animator: Animator,
     pub previews: Previews,
+    pub brightness_watch: BrightnessWatch,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -203,6 +205,7 @@ impl AppState {
             device_states: Mutex::new(device_states),
             animator: Animator::default(),
             previews: Previews::default(),
+            brightness_watch: BrightnessWatch::default(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             macro_recorder: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -428,6 +431,7 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
         if let (Some(device), Some(dp)) = (open.get(pid), profile.devices.get(pid)) {
             state.animator.show(device, &dp.lighting);
             state.previews.forget(*pid);
+            state.brightness_watch.forget(*pid);
         }
     }
     Ok(applied)
@@ -477,6 +481,7 @@ pub(crate) fn send_brightness(
 ) -> Result<(), RazerError> {
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
+        state.brightness_watch.forget(pid);
         for &led in &zones {
             if persistent {
                 LightingEngine::set_brightness(device, led, level)?;
@@ -572,6 +577,7 @@ pub(crate) fn apply_on_connect(state: &AppState, pid: u16) {
     let Some(device) = open.get(&pid) else {
         return;
     };
+    state.brightness_watch.forget(pid);
     match ProfileManager::apply_device_profile(device, dp) {
         Ok(()) => {
             state.animator.show(device, &dp.lighting);
@@ -791,12 +797,15 @@ pub fn set_brightness(
     Ok(())
 }
 
-#[tauri::command]
-pub fn get_brightness(state: State<'_, AppState>, pid: u16) -> Result<u8, String> {
+/// The brightness of `pid` when its own keys changed it since the last call.
+/// Async: polled, so it must not hold up the main thread.
+#[tauri::command(async)]
+pub fn read_brightness_change(state: State<'_, AppState>, pid: u16) -> Result<Option<u8>, String> {
     let zones = led_zones_for(&state, pid);
     let led = zones.first().copied().unwrap_or(BACKLIGHT_LED);
     to_string_err(with_device(&state, pid, |device| {
-        LightingEngine::get_brightness(device, led)
+        let level = LightingEngine::get_brightness(device, led)?;
+        Ok(state.brightness_watch.observe(pid, level))
     }))
 }
 

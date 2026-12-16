@@ -4,7 +4,7 @@ import { confirmDialog, openDialog } from "./components/dialog.js";
 import { openProfileMenu, profilePickerHtml } from "./components/profile-picker.js";
 import { icon } from "./icons.js";
 import {
-  activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, isKeyboard,
+  activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, followBrightnessKeys, isKeyboard,
   knownState, refreshProfiles, selectDevice, storeProfile, syncDraft, syncSelection,
 } from "./session.js";
 import { state } from "./state.js";
@@ -191,6 +191,8 @@ async function promptAccessibility() {
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 
+const BRIGHTNESS_POLL_MS = 1000;
+
 const guard = (fn) => (event) => Promise.resolve(fn(event?.payload)).catch(reportError);
 
 function wireEvents() {
@@ -201,6 +203,10 @@ function wireEvents() {
   state.subscribe("settings", applyTheme);
   prefersDark.addEventListener("change", applyTheme);
   window.addEventListener("focus", guard(refreshAccessibility));
+  window.addEventListener("focus", followBrightnessKeys);
+  setInterval(() => {
+    if (!document.hidden) followBrightnessKeys();
+  }, BRIGHTNESS_POLL_MS);
 
   api.listen("device-event", guard(async (payload) => {
     await refreshDevices();

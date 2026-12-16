@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { draftButtonsHtml, editorActions } from "../scripts/components/page-header.js";
-import { draft, editBrightness, editLighting, reloadDraft, saveToDevice } from "../scripts/session.js";
+import { draft, editBrightness, editLighting, followBrightnessKeys, reloadDraft, saveToDevice } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { controlsToLighting, profileToControls } from "../scripts/utils/lighting.js";
 
@@ -15,12 +15,15 @@ const isDisabled = (action) =>
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 let sent;
+let keyboardLevel;
 
 beforeEach(async () => {
   await settle();
   sent = [];
+  keyboardLevel = null;
   const invoke = async (cmd, args) => {
     sent.push([cmd, args]);
+    if (cmd === "read_brightness_change") return keyboardLevel;
     return cmd === "get_profiles" ? [...state.get("profiles")] : null;
   };
   globalThis.window = { __TAURI__: { core: { invoke } } };
@@ -102,4 +105,30 @@ test("leaving Custom and coming back is not an edit", () => {
   assert.equal(draft.isDirty(), true);
   editLighting(custom);
   assert.equal(draft.isDirty(), false);
+});
+
+test("the brightness keys make an unsaved edit that is not sent back", async () => {
+  await followBrightnessKeys();
+  assert.equal(draft.isDirty(), false);
+  keyboardLevel = 128;
+  await followBrightnessKeys();
+  await settle();
+  assert.deepEqual([draft.get().brightness, draft.isDirty()], [128, true]);
+  assert.ok(sent.every(([cmd]) => cmd === "read_brightness_change"));
+  editorActions.discard();
+  assert.equal(sent.at(-1)[1].level, stored.brightness);
+});
+
+test("a slider moved during the read wins over the brightness keys", async () => {
+  keyboardLevel = 128;
+  const read = followBrightnessKeys();
+  editBrightness(50);
+  await read;
+  assert.equal(draft.get().brightness, 50);
+});
+
+test("the brightness is not read for a profile that is not active", async () => {
+  state.set("editingProfileId", "b");
+  await followBrightnessKeys();
+  assert.deepEqual(sent, []);
 });

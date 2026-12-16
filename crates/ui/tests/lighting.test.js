@@ -38,7 +38,7 @@ test("every animated effect has a speed, the fixed ones have none", () => {
 
 test("brightness is shown in percent, never below 10", () => {
   assert.equal(levelToPercent(255), 100);
-  assert.equal(levelToPercent(0), 10);
+  assert.equal(levelToPercent(0), 0);
   for (let percent = 10; percent <= 100; percent++) assert.equal(levelToPercent(percentToLevel(percent)), percent);
 });
 

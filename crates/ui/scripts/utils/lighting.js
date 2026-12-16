@@ -26,8 +26,6 @@ export const SWATCHES = [
 
 export const DEFAULT_LIGHTING = Object.freeze({ type: "spectrum", speed: 2 });
 
-const MIN_BRIGHTNESS = 10;
-
 export const effectById = (id) => EFFECTS.find((e) => e.id === id) ?? EFFECTS[0];
 
 export const defaultControls = () => ({
@@ -94,7 +92,7 @@ export const profileToControls = (profile) =>
 export const speedToSlider = (speed, speeds) => speeds + 1 - Math.min(speed, speeds);
 export const sliderToSpeed = (value, speeds) => speeds + 1 - value;
 
-export const levelToPercent = (level) => Math.max(MIN_BRIGHTNESS, Math.round((level / 255) * 100));
+export const levelToPercent = (level) => Math.round((level / 255) * 100);
 export const percentToLevel = (percent) => Math.round((percent / 100) * 255);
 
 export const rgbToHex = (rgb) =>

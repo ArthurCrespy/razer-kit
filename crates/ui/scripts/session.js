@@ -103,6 +103,26 @@ export function editBrightness(brightness) {
   if (isLive()) previewBrightness(currentPid(), brightness);
 }
 
+let reading = false;
+
+/** Follow the brightness keys of the keyboard, as an edit that is already on the hardware. */
+export async function followBrightnessKeys() {
+  const pid = currentPid();
+  if (reading || !isLive() || !isKeyboard(pid) || !draft.get()) return;
+  reading = true;
+  const before = draft.get().brightness;
+  try {
+    const brightness = await api.readBrightnessChange(pid);
+    // The slider may have moved, or the page changed, during the read.
+    const current = pid === currentPid() && isLive() && draft.get()?.brightness === before;
+    if (brightness != null && current) draft.update({ brightness });
+  } catch (err) {
+    console.debug("brightness read failed", err);
+  } finally {
+    reading = false;
+  }
+}
+
 /** Go back to the stored profile, on the hardware too when it shows the edits. */
 export function discardDraft() {
   const live = isLive();
