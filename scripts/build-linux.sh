@@ -53,6 +53,7 @@ if command -v apt-get &>/dev/null; then
         librsvg2-dev
         libssl-dev
         libxdo-dev
+        libudev-dev
         pkg-config
         build-essential
         curl
@@ -78,7 +79,7 @@ if command -v apt-get &>/dev/null; then
 else
     info "Not a Debian-based system — skipping apt-get dependency check."
     info "Make sure the following libraries are installed:"
-    info "  webkit2gtk-4.1, gtk3, libappindicator, librsvg2, openssl, xdotool"
+    info "  webkit2gtk-4.1, gtk3, libappindicator, librsvg2, openssl, xdotool, libudev"
 fi
 
 # ---------------------------------------------------------------------------
