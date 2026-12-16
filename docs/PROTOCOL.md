@@ -330,8 +330,8 @@ The first two argument bytes are always:
 | None (off)   | `0x00`      |
 | Static       | `0x01`      |
 | Breathing    | `0x02`      |
-| Wave         | `0x03`      |
-| Spectrum     | `0x04`      |
+| Spectrum     | `0x03`      |
+| Wave         | `0x04`      |
 | Reactive     | `0x05`      |
 | Custom Frame | `0x08` (apply) |
 | Starlight    | `0x07`      |
@@ -386,7 +386,7 @@ data_size varies by breathing type:
 | data_size      | `0x06`                     |
 | arguments[0]   | store                      |
 | arguments[1]   | led                        |
-| arguments[2]   | `0x03` (Wave effect ID)    |
+| arguments[2]   | `0x04` (Wave effect ID)    |
 | arguments[3]   | direction: `0x01`=left→right, `0x02`=right→left |
 | arguments[4]   | speed (1–255, lower = faster) |
 
@@ -399,7 +399,7 @@ data_size varies by breathing type:
 | data_size      | `0x05`                        |
 | arguments[0]   | store                         |
 | arguments[1]   | led                           |
-| arguments[2]   | `0x04` (Spectrum effect ID)   |
+| arguments[2]   | `0x03` (Spectrum effect ID)   |
 
 #### Set Effect: Reactive
 
