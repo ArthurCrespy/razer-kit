@@ -48,7 +48,24 @@ pub fn run() {
             let state = app.state::<AppState>();
             commands::auto_restore_profile(&state);
             spawn_hotplug(app.handle());
+            let (start_minimized, show_in_menu_bar) = {
+                let settings = state.settings.lock().unwrap();
+                (settings.start_minimized, settings.show_in_menu_bar)
+            };
+            if show_window_on_start(start_minimized, show_in_menu_bar) {
+                tray::show_main_window(app.handle());
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                let hide = state.settings.lock().unwrap().show_in_menu_bar;
+                if hide {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_connected_devices,
@@ -85,8 +102,22 @@ pub fn run() {
             commands::check_accessibility_permission,
             commands::open_accessibility_settings,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running razer-kit");
+        .build(tauri::generate_context!())
+        .expect("error while building razer-kit")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show_main_window(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
+}
+
+/// The window starts hidden; it is shown unless the app was asked to start
+/// minimized and the menu bar icon is there to bring it back.
+fn show_window_on_start(start_minimized: bool, show_in_menu_bar: bool) -> bool {
+    !(start_minimized && show_in_menu_bar)
 }
 
 /// Start the background hotplug poller. `DeviceManager::start_polling`
@@ -201,4 +232,17 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
         });
     // Keep the poller running for the lifetime of the app
     std::mem::forget(guard);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::show_window_on_start;
+
+    #[test]
+    fn window_hidden_only_when_minimized_with_a_menu_bar_icon() {
+        assert!(show_window_on_start(false, true));
+        assert!(show_window_on_start(false, false));
+        assert!(show_window_on_start(true, false));
+        assert!(!show_window_on_start(true, true));
+    }
 }

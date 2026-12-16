@@ -14,8 +14,11 @@
     "windows": [
       {
         "title": "razer-kit",
-        "width": 900,
-        "height": 620,
+        "width": 1280,
+        "height": 880,
+        "minWidth": 640,
+        "minHeight": 560,
+        "visible": false,
         "decorations": true,
         "resizable": true
       }
