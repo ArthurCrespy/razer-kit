@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::database::DeviceType;
 use crate::error::RazerError;
+use crate::features::frame::{KeyboardFrame, RgbColor, FRAME_COLS, FRAME_ROWS};
 use crate::hid::device::{RazerDevice, DEFAULT_MAX_RETRIES};
 use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, SCROLL_LED, VARSTORE};
 use crate::protocol::packet::RazerPacket;
@@ -97,7 +98,40 @@ pub enum LightingEffect {
         g2: u8,
         b2: u8,
     },
+    /// Per-key colours in LED matrix coordinates; keys not listed are off.
+    Custom {
+        keys: Vec<KeyColor>,
+    },
     None,
+}
+
+/// One key of a [`LightingEffect::Custom`] frame, in LED matrix coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyColor {
+    pub row: u8,
+    pub col: u8,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+/// Build the frame of a custom effect for a `rows` x `cols` matrix; keys
+/// outside the matrix are ignored.
+pub fn custom_frame(keys: &[KeyColor], rows: u8, cols: u8) -> KeyboardFrame {
+    let mut frame = KeyboardFrame::new();
+    for key in keys.iter().filter(|k| k.row < rows && k.col < cols) {
+        frame.set_key(key.row, key.col, RgbColor::new(key.r, key.g, key.b));
+    }
+    frame
+}
+
+/// Send a custom effect to `device`, limited to the device matrix.
+fn send_custom(device: &RazerDevice, keys: &[KeyColor]) -> Result<(), RazerError> {
+    let (rows, cols) = match device.descriptor().matrix {
+        Some(m) => (m.rows, m.cols),
+        None => (FRAME_ROWS as u8, FRAME_COLS as u8),
+    };
+    custom_frame(keys, rows, cols).send(device)
 }
 
 impl LightingEffect {
@@ -145,6 +179,7 @@ impl LightingEffect {
                 g2,
                 b2,
             ),
+            LightingEffect::Custom { .. } => RazerPacket::ext_custom_frame_apply(),
             LightingEffect::None => RazerPacket::ext_effect_none(store, led),
         }
     }
@@ -158,6 +193,9 @@ impl LightingEngine {
         effect: &LightingEffect,
         led: u8,
     ) -> Result<(), RazerError> {
+        if let LightingEffect::Custom { keys } = effect {
+            return send_custom(device, keys);
+        }
         let packet = effect.to_packet(VARSTORE, led);
         device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
         Ok(())
@@ -168,6 +206,9 @@ impl LightingEngine {
         effect: &LightingEffect,
         led: u8,
     ) -> Result<(), RazerError> {
+        if let LightingEffect::Custom { keys } = effect {
+            return send_custom(device, keys);
+        }
         let packet = effect.to_packet(NOSTORE, led);
         device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
         Ok(())
@@ -205,9 +246,62 @@ impl LightingEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::{led_zones, LightingEffect};
+    use super::{custom_frame, led_zones, KeyColor, LightingEffect};
     use crate::database::DeviceType;
+    use crate::features::frame::RgbColor;
     use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, VARSTORE};
+
+    fn key(row: u8, col: u8) -> KeyColor {
+        KeyColor {
+            row,
+            col,
+            r: 255,
+            g: 0,
+            b: 0,
+        }
+    }
+
+    #[test]
+    fn custom_serde_shape() {
+        let json = r#"{"type":"custom","keys":[{"row":0,"col":1,"r":255,"g":0,"b":0}]}"#;
+        let effect: LightingEffect = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            effect,
+            LightingEffect::Custom {
+                keys: vec![key(0, 1)]
+            }
+        );
+        let back: serde_json::Value = serde_json::to_value(&effect).unwrap();
+        assert_eq!(
+            back,
+            serde_json::from_str::<serde_json::Value>(json).unwrap()
+        );
+    }
+
+    #[test]
+    fn custom_to_packet_is_the_apply_packet() {
+        let effect = LightingEffect::Custom { keys: vec![] };
+        assert_eq!(
+            effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize(),
+            crate::protocol::packet::RazerPacket::ext_custom_frame_apply().serialize()
+        );
+    }
+
+    #[test]
+    fn custom_frame_ignores_out_of_matrix_keys() {
+        let frame = custom_frame(&[key(0, 0), key(4, 14), key(5, 0), key(0, 15)], 5, 15);
+        let red = RgbColor::new(255, 0, 0);
+        assert_eq!(frame.get_key(0, 0), Some(red));
+        assert_eq!(frame.get_key(4, 14), Some(red));
+        assert_eq!(frame.get_key(5, 0), Some(RgbColor::BLACK));
+        assert_eq!(frame.get_key(0, 15), Some(RgbColor::BLACK));
+    }
+
+    #[test]
+    fn custom_frame_leaves_unlisted_keys_off() {
+        let frame = custom_frame(&[key(1, 1)], 5, 15);
+        assert_eq!(frame.get_key(1, 2), Some(RgbColor::BLACK));
+    }
 
     /// Byte offset of `arguments[0]` (the storage flag) in a serialized packet.
     const ARG0: usize = 8;
