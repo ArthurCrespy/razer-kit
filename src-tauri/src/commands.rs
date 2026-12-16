@@ -19,8 +19,8 @@ use razer_kit_core::profile::{
     save_profile as core_save_profile, DeviceProfile, Profile, ProfileManager,
 };
 use razer_kit_core::protocol::command::BACKLIGHT_LED;
-use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
-use razer_kit_core::storage::settings::{KeyboardLayout, Settings, SettingsPatch, Theme};
+use razer_kit_core::storage::devices::{DeviceState, DeviceStore, KeyboardLayout};
+use razer_kit_core::storage::settings::{Settings, SettingsPatch, Theme};
 use razer_kit_core::storage::{config_dir, profiles_dir};
 use razer_kit_core::udev::{udev_install_command, udev_rules_installed};
 use tauri_plugin_autostart::ManagerExt;
@@ -96,7 +96,6 @@ pub struct SettingsDto {
     pub active_profile_id: Option<String>,
     pub dont_ask_save_new_device: bool,
     pub theme: Theme,
-    pub keyboard_layout: KeyboardLayout,
     pub show_in_menu_bar: bool,
     pub start_minimized: bool,
     pub apply_on_connect: bool,
@@ -109,7 +108,6 @@ impl From<&Settings> for SettingsDto {
             active_profile_id: s.active_profile_id.map(|u| u.to_string()),
             dont_ask_save_new_device: s.dont_ask_save_new_device,
             theme: s.theme,
-            keyboard_layout: s.keyboard_layout,
             show_in_menu_bar: s.show_in_menu_bar,
             start_minimized: s.start_minimized,
             apply_on_connect: s.apply_on_connect,
@@ -128,6 +126,7 @@ pub struct DeviceStateDto {
     pub last_brightness: Option<u8>,
     pub last_dpi: Option<(u16, u16)>,
     pub last_poll_rate: Option<u8>,
+    pub keyboard_layout: KeyboardLayout,
     pub connected: bool,
     pub last_seen: String,
 }
@@ -143,6 +142,7 @@ impl From<&DeviceState> for DeviceStateDto {
             last_brightness: s.last_brightness,
             last_dpi: s.last_dpi,
             last_poll_rate: s.last_poll_rate,
+            keyboard_layout: s.keyboard_layout,
             connected: s.connected,
             last_seen: s.last_seen.clone(),
         }
@@ -315,6 +315,7 @@ fn update_device_state(
         last_brightness: None,
         last_dpi: None,
         last_poll_rate: None,
+        keyboard_layout: KeyboardLayout::default(),
         connected: true,
         last_seen: now_iso(),
     });
@@ -1114,6 +1115,24 @@ pub fn get_device_state(state: State<'_, AppState>, pid: u16) -> Option<DeviceSt
 pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> {
     let store = state.device_states.lock().unwrap();
     store.devices.values().map(DeviceStateDto::from).collect()
+}
+
+#[tauri::command]
+pub fn set_keyboard_layout(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pid: u16,
+    layout: KeyboardLayout,
+) -> Result<(), String> {
+    {
+        let mut store = state.device_states.lock().map_err(|e| e.to_string())?;
+        if !store.set_keyboard_layout(pid, layout) {
+            return Err(format!("Unknown device 0x{pid:04X}"));
+        }
+        store.save().map_err(|e| e.to_string())?;
+    }
+    emit_device_state_changed(&app, &state, pid);
+    Ok(())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

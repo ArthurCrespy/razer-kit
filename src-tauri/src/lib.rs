@@ -93,6 +93,7 @@ pub fn run() {
             commands::set_launch_at_login,
             commands::get_device_state,
             commands::get_all_device_states,
+            commands::set_keyboard_layout,
             commands::get_battery,
             commands::play_macro,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -189,6 +190,10 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                             last_brightness: prev.as_ref().and_then(|p| p.last_brightness),
                             last_dpi: prev.as_ref().and_then(|p| p.last_dpi),
                             last_poll_rate: prev.as_ref().and_then(|p| p.last_poll_rate),
+                            keyboard_layout: prev
+                                .as_ref()
+                                .map(|p| p.keyboard_layout)
+                                .unwrap_or_default(),
                             connected: true,
                             last_seen: util::now_iso(),
                         };

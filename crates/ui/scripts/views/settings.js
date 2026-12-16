@@ -1,14 +1,13 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
-import { connectedDevice, deviceName } from "../session.js";
+import { batteryText, connectionHtml, groupHtml, segmentedRowHtml } from "../components/rows.js";
+import { deviceName } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
-import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
-import { relativeTime } from "../utils/time.js";
+import { esc, onAction, setHtml } from "../utils/dom.js";
 
 const THEMES = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
-const LAYOUTS = [["ansi", "ANSI"], ["iso", "ISO"]];
 const LOG_REFRESH_MS = 1000;
 
 const hex4 = (n) => `0x${n.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -28,13 +27,6 @@ export function mountSettings(root) {
 
   // ─── Markup ────────────────────────────────────────────────────────────────
 
-  const groupHtml = (title, body) => `
-    <section class="app-group">
-      <h2 class="rk-overline app-overline">${title}</h2>
-      ${body}
-    </section>
-  `;
-
   const switchRow = (id, label, checked, disabled = false) => `
     <div class="rk-row">
       <span class="rk-row-label">${label}</span>
@@ -51,20 +43,17 @@ export function mountSettings(root) {
     return groupHtml("Known devices", `
       <div class="rk-rows app-rows">
         ${devices.map((d) => {
-          const connected = connectedDevice(d.pid) != null;
           const battery = batteries[d.pid];
           const facts = [
             d.firmware && `Firmware ${d.firmware}`,
             d.serial,
-            battery && `Battery ${battery.level}%${battery.charging ? ", charging" : ""}`,
+            battery && `Battery ${batteryText(battery)}`,
           ].filter(Boolean);
           return `
             <div class="rk-row">
               <span class="rk-row-label">${esc(deviceName(d.pid))}</span>
               <span class="app-path">${esc(facts.join(" · "))}</span>
-              ${connected
-                ? '<span class="rk-status rk-status-success"><span class="rk-dot" aria-hidden="true"></span>Connected</span>'
-                : `<span class="app-muted">Last seen ${esc(relativeTime(d.last_seen))}</span>`}
+              ${connectionHtml(d.pid, d.last_seen)}
             </div>`;
         }).join("")}
       </div>
@@ -126,24 +115,12 @@ export function mountSettings(root) {
           <div class="rk-rows app-rows">
             ${switchRow("ask_new_device", "Ask to add new devices to the active profile", !s.dont_ask_save_new_device)}
             ${switchRow("apply_on_connect", "Apply the active profile when a device connects", s.apply_on_connect)}
-            <div class="rk-row">
-              <span class="rk-row-label">Keyboard layout</span>
-              <span class="app-muted">ISO has a tall Enter and a short left Shift</span>
-              <div class="rk-segmented" role="group" aria-label="Keyboard layout">
-                ${LAYOUTS.map(([id, label]) => `<button type="button" class="rk-segment" data-action="layout" data-value="${id}" data-focus="layout-${id}" ${pressed(id === s.keyboard_layout)}>${label}</button>`).join("")}
-              </div>
-            </div>
           </div>
         `)}
         ${knownDevicesHtml()}
         ${groupHtml("Appearance", `
           <div class="rk-rows app-rows">
-            <div class="rk-row">
-              <span class="rk-row-label">Theme</span>
-              <div class="rk-segmented" role="group" aria-label="Theme">
-                ${THEMES.map(([id, label]) => `<button type="button" class="rk-segment" data-action="theme" data-value="${id}" data-focus="theme-${id}" ${pressed(id === s.theme)}>${label}</button>`).join("")}
-              </div>
-            </div>
+            ${segmentedRowHtml("theme", "Theme", THEMES, s.theme)}
           </div>
         `)}
         ${permissionsHtml()}
@@ -249,7 +226,6 @@ export function mountSettings(root) {
       }
     }),
     theme: guard((el) => update({ theme: el.dataset.value })),
-    layout: guard((el) => update({ keyboard_layout: el.dataset.value })),
     accessibility: guard(() => api.openAccessibilitySettings()),
     "copy-udev": (el) => copyFrom(el, state.get("appInfo").udev_command, "Copied"),
     "copy-log": (el) => copyFrom(el, log.map(logLine).join("\n"), "Copied"),

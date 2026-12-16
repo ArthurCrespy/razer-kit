@@ -9,6 +9,7 @@ import {
 import { state } from "./state.js";
 import { esc, onAction, setHtml } from "./utils/dom.js";
 import { defaultDeviceProfile } from "./utils/lighting.js";
+import { mountDevice } from "./views/device.js";
 import { mountLighting } from "./views/lighting.js";
 import { mountMacros } from "./views/macros.js";
 import { mountNoDevice } from "./views/no-device.js";
@@ -17,6 +18,7 @@ import { mountRemap } from "./views/remap.js";
 import { mountSettings } from "./views/settings.js";
 
 const VIEWS = {
+  device: { label: "Device", mount: mountDevice, needsDevice: true },
   lighting: { label: "Lighting", mount: mountLighting, needsDevice: true },
   remap: { label: "Remap", mount: mountRemap, needsDevice: true },
   macros: { label: "Macros", mount: mountMacros, needsDevice: true },
@@ -39,8 +41,9 @@ function devicesHtml() {
   if (!pids.length) {
     return `<button type="button" class="rk-device rk-device-empty" data-action="navigate" data-value="lighting">${icon("plus")}Plug in a device</button>`;
   }
+  const current = state.get("currentView") === "device" ? "page" : "true";
   return pids.map((pid) => `
-    <button type="button" class="rk-device ${pid === selected ? "" : "app-device-idle"}" data-action="device" data-value="${pid}" data-focus="device-${pid}"${pid === selected ? ' aria-current="true"' : ""}>
+    <button type="button" class="rk-device ${pid === selected ? "" : "app-device-idle"}" data-action="device" data-value="${pid}" data-focus="device-${pid}"${pid === selected ? ` aria-current="${current}"` : ""}>
       ${icon(isKeyboard(pid) ? "keyboard" : "mouse")}
       <span class="app-grow">${esc(deviceName(pid))}</span>
       ${connectedDevice(pid) ? '<span class="rk-dot" role="img" aria-label="Connected"></span>' : '<span class="app-muted">Unplugged</span>'}
@@ -77,7 +80,12 @@ function renderShell() {
   onAction(document.getElementById("sidebar"), {
     navigate: (el) => state.set("currentView", el.dataset.value),
     device: async (el) => {
-      if (!(await selectDevice(Number(el.dataset.value)))) return;
+      const pid = Number(el.dataset.value);
+      if (pid === currentPid() && state.get("editingProfileId") == null) {
+        state.set("currentView", "device");
+        return;
+      }
+      if (!(await selectDevice(pid))) return;
       if (!VIEWS[state.get("currentView")].needsDevice) state.set("currentView", "lighting");
     },
   });
@@ -109,6 +117,7 @@ function scheduleRender() {
   renderQueued = true;
   queueMicrotask(() => {
     renderQueued = false;
+    applyLayout();
     renderSidebar();
     renderView();
   });
@@ -123,7 +132,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = theme === "system" ? (prefersDark.matches ? "dark" : "light") : theme;
 }
 
-const applyLayout = () => selectLayout(state.get("settings").keyboard_layout);
+const applyLayout = () => selectLayout(knownState(currentPid())?.keyboard_layout);
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -184,7 +193,6 @@ function wireEvents() {
     "editingProfileId", "settings", "appInfo", "accessibilityGranted",
   ].forEach((key) => state.subscribe(key, scheduleRender));
   state.subscribe("settings", applyTheme);
-  state.subscribe("settings", applyLayout);
   prefersDark.addEventListener("change", applyTheme);
   window.addEventListener("focus", guard(refreshAccessibility));
 
@@ -228,8 +236,8 @@ async function boot() {
   ]);
   results.filter((r) => r.status === "rejected").forEach((r) => reportError(r.reason));
   applyTheme();
-  applyLayout();
   syncSelection();
+  applyLayout();
   wireEvents();
   renderSidebar();
   renderView();
