@@ -214,7 +214,9 @@ The `arguments[0]` byte is the **storage target**:
 | `NOSTORE`  | `0x00` | Apply the effect in RAM only (lost on device reboot) |
 
 Custom frame row data always uses `NOSTORE` (0x00) since the frame is applied
-transiently and re-sent by the driver on demand.
+transiently and re-sent by the driver on demand. When a custom effect is saved,
+razer-kit first stores a static effect of its most used color with `VARSTORE`, so
+that the device is not left with an older effect once unplugged.
 
 ---
 

@@ -148,6 +148,25 @@ pub fn custom_frame(keys: &[KeyColor], rows: u8, cols: u8) -> KeyboardFrame {
     frame
 }
 
+/// The effect stored on the device for a custom one, whose frame only lives in
+/// its RAM: the most used colour, or off when every key is.
+pub fn stored_custom(keys: &[KeyColor]) -> LightingEffect {
+    let mut counts: Vec<((u8, u8, u8), usize)> = Vec::new();
+    for color in keys.iter().map(|k| (k.r, k.g, k.b)) {
+        match counts.iter_mut().find(|(c, _)| *c == color) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((color, 1)),
+        }
+    }
+    counts
+        .into_iter()
+        .filter(|(color, _)| *color != (0, 0, 0))
+        .reduce(|best, next| if next.1 > best.1 { next } else { best })
+        .map_or(LightingEffect::None, |((r, g, b), _)| {
+            LightingEffect::Static { r, g, b }
+        })
+}
+
 /// Send a custom effect to `device`, limited to the device matrix.
 fn send_custom(device: &RazerDevice, keys: &[KeyColor]) -> Result<(), RazerError> {
     let (rows, cols) = match device.descriptor().matrix {
@@ -219,6 +238,8 @@ impl LightingEngine {
         led: u8,
     ) -> Result<(), RazerError> {
         if let LightingEffect::Custom { keys } = effect {
+            let stored = stored_custom(keys).to_packet(VARSTORE, led);
+            device.send_packet_retry(&stored, DEFAULT_MAX_RETRIES)?;
             return send_custom(device, keys);
         }
         let packet = effect.to_packet(VARSTORE, led);
@@ -271,7 +292,7 @@ impl LightingEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::{custom_frame, led_zones, KeyColor, LightingEffect};
+    use super::{custom_frame, led_zones, stored_custom, KeyColor, LightingEffect};
     use crate::database::DeviceType;
     use crate::features::frame::RgbColor;
     use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, VARSTORE};
@@ -310,6 +331,32 @@ mod tests {
             effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize(),
             crate::protocol::packet::RazerPacket::ext_custom_frame_apply().serialize()
         );
+    }
+
+    #[test]
+    fn a_custom_effect_is_stored_as_its_most_used_color() {
+        let painted = |col, (r, g, b)| KeyColor {
+            row: 0,
+            col,
+            r,
+            g,
+            b,
+        };
+        let (blue, black) = ((0, 0, 255), (0, 0, 0));
+        let keys = [
+            key(0, 0),
+            painted(1, blue),
+            painted(2, blue),
+            painted(3, black),
+            painted(4, black),
+            painted(5, black),
+        ];
+        assert_eq!(
+            stored_custom(&keys),
+            LightingEffect::Static { r: 0, g: 0, b: 255 }
+        );
+        assert_eq!(stored_custom(&keys[3..]), LightingEffect::None);
+        assert_eq!(stored_custom(&[]), LightingEffect::None);
     }
 
     #[test]
