@@ -88,8 +88,7 @@ export function mountSettings(root) {
       return groupHtml("Permissions", `
         <div class="rk-rows app-rows">
           <div class="rk-row">
-            <span class="rk-row-label app-inline">udev rules <span class="rk-tag">Linux</span></span>
-            <span class="app-path">71-razer-kit.rules</span>
+            <span class="rk-row-label app-inline">UDEV rules <span class="rk-tag">Linux</span></span>
             ${statusHtml(info.udev_installed, "Installed", "Not installed")}
             ${info.udev_installed ? "" : '<button type="button" class="rk-btn rk-btn-sm rk-btn-primary" data-action="copy-udev" data-focus="copy-udev">Copy install command</button>'}
           </div>
@@ -114,8 +113,8 @@ export function mountSettings(root) {
     const info = state.get("appInfo");
     const scroll = root.querySelector("[data-log]")?.scrollTop;
     setHtml(root, `
-      ${pageHeaderHtml("Settings")}
       <div class="app-settings">
+        ${pageHeaderHtml("Settings")}
         ${groupHtml("General", `
           <div class="rk-rows app-rows">
             ${switchRow("launch_at_login", "Launch at login", launchAtLogin)}
@@ -152,12 +151,12 @@ export function mountSettings(root) {
           <div class="rk-rows app-rows">
             <div class="rk-row">
               <span class="rk-row-label">Config folder</span>
-              <span class="app-path">${esc(info?.config_dir ?? "")}</span>
-              <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal</button>
+              <span class="app-path app-value">${esc(info?.config_dir ?? "")}</span>
+              <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal in files</button>
             </div>
             <div class="rk-row">
               <span class="rk-row-label">Back up all profiles</span>
-              <button type="button" class="rk-btn rk-btn-sm" data-action="export-all" data-focus="export-all"${state.get("profiles").length ? "" : " disabled"}>Export .zip</button>
+              <button type="button" class="rk-btn rk-btn-sm" data-action="export-all" data-focus="export-all"${state.get("profiles").length ? "" : " disabled"}>Export profiles</button>
             </div>
             <div class="rk-row">
               <span class="rk-row-label">Reset razer-kit</span>
@@ -258,8 +257,8 @@ export function mountSettings(root) {
     "export-all": guard(() => api.exportAllProfiles()),
     reset: guard(async () => {
       const ok = await confirmDialog({
-        title: "Reset settings?",
-        message: "Every setting goes back to its default. Your profiles are kept.",
+        title: "Reset settings",
+        message: "Put every setting back to its default? Your profiles are kept.",
         confirmLabel: "Reset settings",
         danger: true,
       });
