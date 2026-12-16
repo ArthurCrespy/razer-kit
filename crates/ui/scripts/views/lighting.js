@@ -75,12 +75,15 @@ export function mountLighting(root) {
     });
   }
 
-  function segmentedHtml(label, action, options, current) {
+  function segmentedHtml(label, action, options, current, beside = "") {
     return `
       <div class="app-control">
         <span>${label}</span>
-        <div class="rk-segmented app-segmented" role="group" aria-label="${label}">
-          ${options.map(([value, text]) => `<button type="button" class="rk-segment" data-action="${action}" data-value="${value}" data-focus="${action}-${value}" ${pressed(value === current)}>${text}</button>`).join("")}
+        <div class="app-segmented-row">
+          <div class="rk-segmented app-segmented" role="group" aria-label="${label}">
+            ${options.map(([value, text]) => `<button type="button" class="rk-segment" data-action="${action}" data-value="${value}" data-focus="${action}-${value}" ${pressed(value === current)}>${text}</button>`).join("")}
+          </div>
+          ${beside}
         </div>
       </div>
     `;
@@ -105,13 +108,10 @@ export function mountLighting(root) {
   }
 
   function slotHtml() {
-    if (!effect().colorMode || controls.colorMode !== "Dual") return "";
+    if (controls.colorMode !== "Dual") return "";
     return `
-      <div class="app-control">
-        <span>Color to edit</span>
-        <div class="rk-segmented app-segmented" role="group" aria-label="Color to edit">
-          ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment app-segment-color" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}><span class="app-color-dot" data-dot="${name}" style="background: rgb(${controls[name].join(" ")})"></span>${i === 0 ? "First" : "Second"}</button>`).join("")}
-        </div>
+      <div class="rk-segmented app-segmented" role="group" aria-label="Color to edit">
+        ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}>${i === 0 ? "First" : "Second"}</button>`).join("")}
       </div>
     `;
   }
@@ -134,8 +134,7 @@ export function mountLighting(root) {
       <div class="app-settings-columns">
         <div class="app-settings-column">
           ${colorHtml()}
-          ${e.colorMode ? segmentedHtml("Color mode", "color-mode", COLOR_MODES.map((m) => [m, m]), controls.colorMode) : ""}
-          ${slotHtml()}
+          ${e.colorMode ? segmentedHtml("Color mode", "color-mode", COLOR_MODES.map((m) => [m, m]), controls.colorMode, slotHtml()) : ""}
           ${e.direction ? segmentedHtml("Direction", "direction", DIRECTIONS, controls.direction) : ""}
           ${e.paint ? `
             <div class="rk-actions">
@@ -192,10 +191,7 @@ export function mountLighting(root) {
       onChange: (rgb) => {
         commit({ [colorSlot()]: rgb });
         renderPreview();
-        root.querySelector("[data-hex]").textContent = rgbToHex(rgb);
-        const dot = root.querySelector(`[data-dot="${colorSlot()}"]`);
-        if (dot) dot.style.background = `rgb(${rgb.join(" ")})`;
-      },
+        root.querySelector("[data-hex]").textContent = rgbToHex(rgb);      },
     });
     openPopover(button, picker, { onClose: render });
     picker.querySelector(".cp-hex").focus();
