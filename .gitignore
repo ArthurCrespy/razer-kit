@@ -1,10 +1,7 @@
 dist/
 node_modules/
 target/
-src-core/target/
-src-core/gen/
 src-tauri/gen/
-src-tauri/target/
 .idea/
 .vite/
 .vscode/

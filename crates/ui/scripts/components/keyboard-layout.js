@@ -1,4 +1,4 @@
-const LAYOUT_URL = "/src-frontend/assets/layouts/us-ansi-60.json";
+const LAYOUT_URL = "/layouts/us-ansi-60.json";
 
 const UNIT = 48;
 const GAP = 4;
