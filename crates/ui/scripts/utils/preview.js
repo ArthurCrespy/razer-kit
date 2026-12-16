@@ -2,8 +2,6 @@
 
 const STRIP_CELLS = 15;
 const LAST_LED_COLUMN = 14;
-const STARLIGHT_KEYS = new Set([2, 9, 17, 23, 31, 38, 44, 52, 57]);
-const REACTIVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const REACTIVE_CELLS = new Set([2, 3, 4]);
 
 const rgb = (r, g, b) => `rgb(${r} ${g} ${b})`;
@@ -23,22 +21,90 @@ function sequenceColor(l, index, ratio) {
   return mainColor(l);
 }
 
-/** CSS colour of one layout key, or null when its LED is off. */
-export function keyLed(lighting, key, index, units = STRIP_CELLS) {
-  const ratio = (key.col + key.w / 2) / units;
+/** Seconds of one cycle, from speed 1 (fast) to 4; breathing and spectrum match `animation.rs`. */
+const CYCLE_SECONDS = {
+  breathing: [2, 3.5, 6, 10],
+  wave: [1.5, 3, 5, 9],
+  spectrum: [4, 8, 14, 24],
+  starlight: [1.5, 2.5, 4],
+};
+/** Reactive is previewed as someone typing: one cycle is one key press. */
+const PRESS_SECONDS = 0.25;
+const REACTIVE_FADE_PRESSES = [2, 4, 6, 9];
+const RANDOM_HUE_STEP = 0.618034;
+const STARLIGHT_DENSITY = 0.35;
+
+const atSpeed = (table, speed) => table[Math.min(Math.max(1, speed), table.length) - 1];
+
+const fract = (n) => n - Math.floor(n);
+
+/** Repeatable pseudo-random number in [0, 1) for two integers. */
+const noise = (a, b) => fract(Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453);
+
+const wheel = (turn) => `hsl(${Math.round(fract(turn) * 360)} 85% 62%)`;
+
+/** `color` at `level` (0 to 1) over an unlit LED; null when it is off. */
+function glow(color, level) {
+  const percent = Math.round(level * 100);
+  if (percent <= 0) return null;
+  return percent >= 100 ? color : `color-mix(in srgb, ${color} ${percent}%, var(--led-off))`;
+}
+
+/** Cycles `lighting` plays per second, or 0 when it does not move. */
+export function cyclesPerSecond(lighting) {
+  if (lighting.type === "reactive") return 1 / PRESS_SECONDS;
+  const table = CYCLE_SECONDS[lighting.type];
+  return table ? 1 / atSpeed(table, lighting.speed) : 0;
+}
+
+function breathColor(l, cycles) {
+  const breath = Math.floor(cycles);
+  if (l.mode === "Random") return wheel(breath * RANDOM_HUE_STEP);
+  return l.mode === "Dual" && breath % 2 === 1 ? rgb(l.r2, l.g2, l.b2) : mainColor(l);
+}
+
+const breathLevel = (cycles) => (1 - Math.cos(fract(cycles) * 2 * Math.PI)) / 2;
+
+function reactiveLed(l, index, cycles, count) {
+  const fade = atSpeed(REACTIVE_FADE_PRESSES, l.speed);
+  const last = Math.floor(cycles);
+  for (let press = last; press >= 0 && cycles - press < fade; press--) {
+    if (Math.floor(noise(press, 0) * count) === index) return glow(mainColor(l), 1 - (cycles - press) / fade);
+  }
+  return null;
+}
+
+function starlightLed(l, index, cycles) {
+  const own = cycles + noise(index, 1);
+  const twinkle = Math.floor(own);
+  if (noise(index, twinkle + 2) >= STARLIGHT_DENSITY) return null;
+  const pick = noise(twinkle, index + 3);
+  let color = mainColor(l);
+  if (l.mode === "Random") color = wheel(pick);
+  if (l.mode === "Dual" && pick >= 0.5) color = rgb(l.r2, l.g2, l.b2);
+  return glow(color, Math.sin(fract(own) * Math.PI));
+}
+
+/**
+ * CSS colour of one layout key after `cycles` of the effect, or null when its
+ * LED is off. `count` is the number of keys of the layout.
+ */
+export function keyLed(lighting, key, index, cycles = 0, count = 1) {
   switch (lighting.type) {
     case "static":
       return mainColor(lighting);
     case "breathing":
-      return sequenceColor(lighting, index, ratio);
-    case "wave":
-      return waveHue(ratio, lighting.direction);
+      return glow(breathColor(lighting, cycles), breathLevel(cycles));
+    case "wave": {
+      const position = (key.col + key.w / 2) / STRIP_CELLS;
+      return wheel(lighting.direction === "RightToLeft" ? position + cycles : position - cycles);
+    }
     case "spectrum":
-      return "hsl(285 80% 68%)";
+      return wheel(cycles);
     case "reactive":
-      return REACTIVE_KEYS.has(key.id) ? mainColor(lighting) : null;
+      return reactiveLed(lighting, index, cycles, count);
     case "starlight":
-      return STARLIGHT_KEYS.has(index) ? sequenceColor(lighting, index, ratio) : null;
+      return starlightLed(lighting, index, cycles);
     case "custom": {
       const led = lighting.keys.find((k) => k.row === key.led?.[0] && k.col === key.led?.[1]);
       return led ? rgb(led.r, led.g, led.b) : null;
@@ -48,13 +114,20 @@ export function keyLed(lighting, key, index, units = STRIP_CELLS) {
   }
 }
 
-/** CSS colour of the halo under the deck, or null when lighting is off. */
-export function haloColor(lighting) {
+/** The halo follows the keys when they all share one moving colour. */
+export const haloMoves = (lighting) => lighting.type === "breathing" || lighting.type === "spectrum";
+
+/** CSS colour of the halo under the deck after `cycles`, or null without one. */
+export function haloColor(lighting, cycles = 0) {
   switch (lighting.type) {
     case "wave":
       return "hsl(200 85% 62%)";
     case "spectrum":
-      return "hsl(285 80% 68%)";
+      return wheel(cycles);
+    case "breathing": {
+      const percent = Math.round(breathLevel(cycles) * 100);
+      return percent ? `color-mix(in srgb, ${breathColor(lighting, cycles)} ${percent}%, transparent)` : null;
+    }
     case "custom":
       return lighting.keys.length ? rgb(lighting.keys[0].r, lighting.keys[0].g, lighting.keys[0].b) : null;
     case "none":
@@ -87,8 +160,9 @@ export function ledStrip(lighting) {
         return led ? rgb(led.r, led.g, led.b) : null;
       }
       case "static":
+        return mainColor(lighting);
       case "spectrum":
-        return keyLed(lighting, { id: "", col: i, w: 1 }, i);
+        return "hsl(285 80% 68%)";
       default:
         return null;
     }

@@ -11,10 +11,12 @@ import {
   controlsToLighting, defaultControls, effectById, EFFECTS, levelToPercent, lightingToControls,
   percentToLevel, rgbToHex, sliderToSpeed, speedToSlider, SWATCHES, swatchName,
 } from "../utils/lighting.js";
-import { haloColor, keyLed } from "../utils/preview.js";
+import { cyclesPerSecond, haloColor, haloMoves, keyLed } from "../utils/preview.js";
 
 const COLOR_MODES = ["Single", "Dual", "Random"];
 const DIRECTIONS = [["LeftToRight", "Left to right"], ["RightToLeft", "Right to left"]];
+
+const FRAME_MS = 33;
 
 const ledAt = (keys, led) => keys.find((k) => k.row === led[0] && k.col === led[1]);
 const sameColor = (led, [r, g, b]) => led != null && led.r === r && led.g === g && led.b === b;
@@ -32,6 +34,9 @@ export function mountLighting(root) {
   let slot = "color1";
   let stroke = null;
   let editing = false;
+  let cycles = 0;
+  let lastFrame = null;
+  let frameRequest = null;
 
   function readControls() {
     return { ...defaultControls(), ...lightingToControls(draft.get()?.lighting) };
@@ -53,14 +58,14 @@ export function mountLighting(root) {
   // ─── Markup ────────────────────────────────────────────────────────────────
 
   function deckStyle() {
-    const halo = haloColor(draft.get().lighting);
+    const halo = haloColor(draft.get().lighting, cycles);
     const shadow = halo ? `box-shadow: 0 40px 90px -40px color-mix(in srgb, ${halo} 70%, transparent);` : "";
     return `filter: saturate(${(0.3 + brightness() / 120).toFixed(2)}); ${shadow}`;
   }
 
   function describeKey(key) {
     const { lighting } = draft.get();
-    const led = keyLed(lighting, key, key.index);
+    const led = keyLed(lighting, key, key.index, cycles, layoutKeys().length);
     if (!effect().paint) return { led };
     const lit = ledAt(lighting.keys, key.led);
     return { led, aria: `${keyName(key)}, ${lit ? rgbToHex([lit.r, lit.g, lit.b]) : "off"}` };
@@ -179,6 +184,27 @@ export function mountLighting(root) {
     if (preview) setHtml(preview, previewHtml());
   }
 
+  // ─── Animation ─────────────────────────────────────────────────────────────
+
+  function drawFrame(now) {
+    frameRequest = requestAnimationFrame(drawFrame);
+    if (lastFrame != null && now - lastFrame < FRAME_MS) return;
+    const seconds = lastFrame == null ? 0 : Math.min((now - lastFrame) / 1000, 1);
+    lastFrame = now;
+    const lighting = draft.get()?.lighting;
+    const deck = root.querySelector(".rk-deck");
+    if (!deck || !lighting || !cyclesPerSecond(lighting)) return;
+    cycles += seconds * cyclesPerSecond(lighting);
+    const keys = layoutKeys();
+    const elements = deck.querySelectorAll("[data-key]");
+    keys.forEach((key, i) => {
+      const led = keyLed(lighting, key, key.index, cycles, keys.length);
+      if (led) elements[i]?.style.setProperty("--led", led);
+      else elements[i]?.style.removeProperty("--led");
+    });
+    if (haloMoves(lighting)) deck.style.cssText = deckStyle();
+  }
+
   // ─── Interaction ───────────────────────────────────────────────────────────
 
   function change(patch) {
@@ -200,7 +226,10 @@ export function mountLighting(root) {
 
   onAction(root, {
     ...editorActions,
-    effect: (el) => change({ effect: el.dataset.value }),
+    effect: (el) => {
+      if (el.dataset.value !== controls.effect) cycles = 0;
+      change({ effect: el.dataset.value });
+    },
     "color-mode": (el) => change({ colorMode: el.dataset.value }),
     direction: (el) => change({ direction: el.dataset.value }),
     slot: (el) => {
@@ -280,10 +309,12 @@ export function mountLighting(root) {
   });
 
   render();
+  frameRequest = requestAnimationFrame(drawFrame);
   return {
     render,
     destroy() {
       unsubscribe();
+      cancelAnimationFrame(frameRequest);
       window.removeEventListener("pointerup", endStroke);
       window.removeEventListener("pointercancel", endStroke);
     },

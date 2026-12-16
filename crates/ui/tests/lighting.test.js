@@ -8,7 +8,7 @@ import {
   lightingToControls, percentToLevel, rgbToHex, sliderToSpeed, speedToSlider,
   SWATCHES, swatchName,
 } from "../scripts/utils/lighting.js";
-import { haloColor, keyLed, ledStrip } from "../scripts/utils/preview.js";
+import { cyclesPerSecond, haloColor, keyLed, ledStrip } from "../scripts/utils/preview.js";
 import { paintKey } from "../scripts/views/lighting.js";
 
 test("every effect survives a round trip through the controls", () => {
@@ -68,6 +68,47 @@ test("a custom effect lights only its keys", () => {
   const lighting = { type: "custom", keys: [{ row: 0, col: 1, r: 255, g: 0, b: 0 }] };
   assert.equal(keyLed(lighting, { id: "Escape", col: 0, w: 1, led: [0, 1] }, 0), "rgb(255 0 0)");
   assert.equal(keyLed(lighting, { id: "Digit1", col: 1, w: 1, led: [0, 2] }, 1), null);
+});
+
+const deckAt = (lighting, cycles, count = 60) => Array.from({ length: count }, (_, i) =>
+  keyLed(lighting, { id: `${i}`, col: i % 15, w: 1 }, i, cycles, count));
+const effectWith = (patch) => controlsToLighting({ ...defaultControls(), color1: [1, 2, 3], color2: [4, 5, 6], ...patch });
+
+test("the preview plays every effect with a speed, faster to the right of the slider", () => {
+  for (const { id, speeds } of EFFECTS) {
+    const rate = (speed) => cyclesPerSecond(effectWith({ effect: id, speed }));
+    if (!speeds) assert.equal(rate(1), 0, id);
+    else if (id !== "reactive") assert.ok(rate(1) > rate(speeds), id);
+    if (speeds) assert.notDeepEqual(deckAt(effectWith({ effect: id }), 0.3), deckAt(effectWith({ effect: id }), 4.8), id);
+  }
+});
+
+test("breathing lights the whole deck, one colour per breath", () => {
+  const dual = effectWith({ effect: "breathing", colorMode: "Dual" });
+  assert.deepEqual(new Set(deckAt(dual, 0)), new Set([null]));
+  assert.deepEqual(new Set(deckAt(dual, 0.5)), new Set(["rgb(1 2 3)"]));
+  assert.deepEqual(new Set(deckAt(dual, 1.5)), new Set(["rgb(4 5 6)"]));
+});
+
+test("the wave moves in its direction", () => {
+  const key = (col) => ({ id: "", col, w: 1 });
+  const wave = (direction) => effectWith({ effect: "wave", direction });
+  const step = 1 / 15;
+  assert.equal(keyLed(wave("LeftToRight"), key(5), 0, step), keyLed(wave("LeftToRight"), key(4), 0, 0));
+  assert.equal(keyLed(wave("RightToLeft"), key(4), 0, step), keyLed(wave("RightToLeft"), key(5), 0, 0));
+});
+
+test("reactive lights one key per press and fades longer when slow", () => {
+  const lit = (speed, cycles) => deckAt(effectWith({ effect: "reactive", speed }), cycles).filter(Boolean).length;
+  assert.equal(lit(1, 0), 1);
+  assert.ok(lit(4, 40) > lit(1, 40));
+});
+
+test("starlight lights some keys, never all of them", () => {
+  for (const colorMode of ["Single", "Dual", "Random"]) {
+    const lit = deckAt(effectWith({ effect: "starlight", colorMode }), 7.5).filter(Boolean).length;
+    assert.ok(lit > 0 && lit < 60, colorMode);
+  }
 });
 
 test("the halo is off when no key is lit", () => {
