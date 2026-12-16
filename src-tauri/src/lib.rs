@@ -61,6 +61,7 @@ pub fn run() {
             commands::get_settings,
             commands::update_settings,
             commands::reset_settings,
+            commands::get_hid_log,
             commands::get_launch_at_login,
             commands::set_launch_at_login,
             commands::get_device_state,

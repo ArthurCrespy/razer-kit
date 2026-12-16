@@ -10,6 +10,7 @@ use razer_kit_core::error::RazerError;
 use razer_kit_core::features::lighting::{
     led_zones, ColorMode, LightingEffect, LightingEngine, WaveDirection,
 };
+use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::profile::{
     delete_profile as core_delete_profile, load_all_profiles, save_profile as core_save_profile,
@@ -172,6 +173,8 @@ impl AppState {
             log::warn!("DeviceStore::load failed: {e}");
             DeviceStore::default()
         });
+
+        HID_LOG.set_enabled(settings.hid_log);
 
         log::info!(
             "startup: {} profile(s), active_profile_id = {:?}",
@@ -870,7 +873,13 @@ pub fn update_settings(
     let mut guard = state.settings.lock().unwrap();
     guard.apply_patch(&patch);
     to_string_err(guard.save())?;
+    HID_LOG.set_enabled(guard.hid_log);
     Ok(SettingsDto::from(&*guard))
+}
+
+#[tauri::command]
+pub fn get_hid_log() -> Vec<HidLogEntry> {
+    HID_LOG.entries()
 }
 
 #[tauri::command]
@@ -879,6 +888,7 @@ pub fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Sett
         let mut guard = state.settings.lock().unwrap();
         guard.reset_preferences();
         to_string_err(guard.save())?;
+        HID_LOG.set_enabled(guard.hid_log);
         SettingsDto::from(&*guard)
     };
     app.autolaunch().disable().map_err(|e| e.to_string())?;
