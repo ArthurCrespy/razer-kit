@@ -60,6 +60,24 @@ impl WaveDirection {
     }
 }
 
+/// Speeds go from 1 (fast) to 4 (slow).
+pub const DEFAULT_SPEED: u8 = 2;
+
+fn default_speed() -> u8 {
+    DEFAULT_SPEED
+}
+
+/// Wave packet speed byte (lower is faster) for `speed`; the default speed maps
+/// to 0x28, the value OpenRazer uses.
+fn wave_speed_byte(speed: u8) -> u8 {
+    match speed {
+        0 | 1 => 0x10,
+        2 => 0x28,
+        3 => 0x50,
+        _ => 0xA0,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LightingEffect {
@@ -70,6 +88,8 @@ pub enum LightingEffect {
     },
     Breathing {
         mode: ColorMode,
+        #[serde(default = "default_speed")]
+        speed: u8,
         r1: u8,
         g1: u8,
         b1: u8,
@@ -77,7 +97,10 @@ pub enum LightingEffect {
         g2: u8,
         b2: u8,
     },
-    Spectrum,
+    Spectrum {
+        #[serde(default = "default_speed")]
+        speed: u8,
+    },
     Wave {
         direction: WaveDirection,
         speed: u8,
@@ -148,11 +171,13 @@ impl LightingEffect {
                 r2,
                 g2,
                 b2,
+                ..
             } => {
                 RazerPacket::ext_effect_breathing(store, led, mode.as_u8(), r1, g1, b1, r2, g2, b2)
             }
-            LightingEffect::Spectrum => RazerPacket::ext_effect_spectrum(store, led),
+            LightingEffect::Spectrum { .. } => RazerPacket::ext_effect_spectrum(store, led),
             LightingEffect::Wave { direction, speed } => {
+                let speed = wave_speed_byte(speed);
                 RazerPacket::ext_effect_wave(store, led, direction.as_u8(), speed)
             }
             LightingEffect::Reactive { speed, r, g, b } => {

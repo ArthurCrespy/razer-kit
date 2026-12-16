@@ -339,9 +339,10 @@ fn device_store_lighting_effects_round_trip() {
 
     let effects: &[LightingEffect] = &[
         LightingEffect::Static { r: 0, g: 255, b: 0 },
-        LightingEffect::Spectrum,
+        LightingEffect::Spectrum { speed: 3 },
         LightingEffect::Breathing {
             mode: ColorMode::Dual,
+            speed: 1,
             r1: 255,
             g1: 0,
             b1: 0,

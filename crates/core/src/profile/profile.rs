@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::features::lighting::LightingEffect;
+use crate::features::lighting::{LightingEffect, DEFAULT_SPEED};
 use crate::features::macros::Macro;
 use crate::features::mapping::{KeyCode, KeyMapping};
 
@@ -58,7 +58,9 @@ impl DeviceProfile {
     pub fn default_for(pid: u16) -> Self {
         Self {
             pid,
-            lighting: LightingEffect::Spectrum,
+            lighting: LightingEffect::Spectrum {
+                speed: DEFAULT_SPEED,
+            },
             brightness: 255,
             dpi_x: None,
             dpi_y: None,

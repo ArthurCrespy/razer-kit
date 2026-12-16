@@ -7,7 +7,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{include_image, App, AppHandle, Emitter, Manager, Wry};
 use uuid::Uuid;
 
-use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection};
+use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection, DEFAULT_SPEED};
 
 use crate::commands::{self, AppState};
 
@@ -329,11 +329,14 @@ fn apply_quick_effect(app: &AppHandle<Wry>, effect: QuickEffect) {
         },
         QuickEffect::Wave => LightingEffect::Wave {
             direction: WaveDirection::LeftToRight,
-            speed: 2,
+            speed: DEFAULT_SPEED,
         },
-        QuickEffect::Spectrum => LightingEffect::Spectrum,
+        QuickEffect::Spectrum => LightingEffect::Spectrum {
+            speed: DEFAULT_SPEED,
+        },
         QuickEffect::Breathing => LightingEffect::Breathing {
             mode: ColorMode::Single,
+            speed: DEFAULT_SPEED,
             r1: 0,
             g1: 0xFF,
             b1: 0,

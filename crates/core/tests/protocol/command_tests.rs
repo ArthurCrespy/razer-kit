@@ -114,17 +114,14 @@ fn test_ext_effect_spectrum() {
 
 #[test]
 fn test_ext_effect_wave() {
-    let pkt = RazerPacket::ext_effect_wave(VARSTORE, BACKLIGHT_LED, 1, 2);
+    let pkt = RazerPacket::ext_effect_wave(VARSTORE, BACKLIGHT_LED, 1, 0x50);
     let buf = pkt.serialize();
     assert_eq!(buf[5], 0x06, "data_size");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
     assert_eq!(buf[10], 0x04, "args[2] effect type=wave");
     assert_eq!(buf[11], 1, "args[3] direction=1");
-    assert_eq!(
-        buf[12], 0x28,
-        "args[4] speed is fixed, the speed argument is ignored"
-    );
+    assert_eq!(buf[12], 0x50, "args[4] speed");
     assert!(crc_valid(&buf));
 }
 

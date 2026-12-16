@@ -60,6 +60,7 @@ fn sample_device_profile(pid: u16) -> DeviceProfile {
         pid,
         lighting: LightingEffect::Breathing {
             mode: ColorMode::Dual,
+            speed: 3,
             r1: 0x00,
             g1: 0xFF,
             b1: 0x00,
@@ -126,7 +127,7 @@ fn new_with_device_produces_one_entry() {
 fn default_for_has_spectrum_and_full_brightness() {
     let dp = DeviceProfile::default_for(0x00C0);
     assert_eq!(dp.pid, 0x00C0);
-    assert!(matches!(dp.lighting, LightingEffect::Spectrum));
+    assert!(matches!(dp.lighting, LightingEffect::Spectrum { .. }));
     assert_eq!(dp.brightness, 255);
     assert!(dp.dpi_x.is_none());
     assert!(dp.key_mappings.is_empty());
