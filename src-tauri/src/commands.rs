@@ -17,7 +17,8 @@ use razer_kit_core::profile::{
 };
 use razer_kit_core::protocol::command::BACKLIGHT_LED;
 use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
-use razer_kit_core::storage::settings::Settings;
+use razer_kit_core::storage::settings::{Settings, SettingsPatch, Theme};
+use tauri_plugin_autostart::ManagerExt;
 
 use crate::util::now_iso;
 
@@ -87,6 +88,11 @@ impl TryFrom<ProfileDto> for Profile {
 pub struct SettingsDto {
     pub active_profile_id: Option<String>,
     pub dont_ask_save_new_device: bool,
+    pub theme: Theme,
+    pub show_in_menu_bar: bool,
+    pub start_minimized: bool,
+    pub apply_on_connect: bool,
+    pub hid_log: bool,
 }
 
 impl From<&Settings> for SettingsDto {
@@ -94,6 +100,11 @@ impl From<&Settings> for SettingsDto {
         Self {
             active_profile_id: s.active_profile_id.map(|u| u.to_string()),
             dont_ask_save_new_device: s.dont_ask_save_new_device,
+            theme: s.theme,
+            show_in_menu_bar: s.show_in_menu_bar,
+            start_minimized: s.start_minimized,
+            apply_on_connect: s.apply_on_connect,
+            hid_log: s.hid_log,
         }
     }
 }
@@ -852,18 +863,42 @@ pub fn get_settings(state: State<'_, AppState>) -> SettingsDto {
 }
 
 #[tauri::command]
-pub fn set_settings(state: State<'_, AppState>, settings: SettingsDto) -> Result<(), String> {
-    let uuid = settings
-        .active_profile_id
-        .as_deref()
-        .map(Uuid::parse_str)
-        .transpose()
-        .map_err(|e| format!("invalid active_profile_id: {e}"))?;
-
+pub fn update_settings(
+    state: State<'_, AppState>,
+    patch: SettingsPatch,
+) -> Result<SettingsDto, String> {
     let mut guard = state.settings.lock().unwrap();
-    guard.active_profile_id = uuid;
-    guard.dont_ask_save_new_device = settings.dont_ask_save_new_device;
-    to_string_err(guard.save())
+    guard.apply_patch(&patch);
+    to_string_err(guard.save())?;
+    Ok(SettingsDto::from(&*guard))
+}
+
+#[tauri::command]
+pub fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<SettingsDto, String> {
+    let dto = {
+        let mut guard = state.settings.lock().unwrap();
+        guard.reset_preferences();
+        to_string_err(guard.save())?;
+        SettingsDto::from(&*guard)
+    };
+    app.autolaunch().disable().map_err(|e| e.to_string())?;
+    Ok(dto)
+}
+
+#[tauri::command]
+pub fn get_launch_at_login(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

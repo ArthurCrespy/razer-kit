@@ -36,6 +36,10 @@ pub fn run() {
     let state = AppState::new().expect("failed to initialise HID subsystem");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(state)
         .setup(|app| {
             tray::create_tray(app)?;
@@ -55,7 +59,10 @@ pub fn run() {
             commands::apply_profile,
             commands::delete_profile,
             commands::get_settings,
-            commands::set_settings,
+            commands::update_settings,
+            commands::reset_settings,
+            commands::get_launch_at_login,
+            commands::set_launch_at_login,
             commands::get_device_state,
             commands::get_all_device_states,
             commands::get_battery,
