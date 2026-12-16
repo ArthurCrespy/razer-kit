@@ -342,14 +342,15 @@ The first two argument bytes are always:
 |----------------|----------------------------|
 | command_class  | `0x0F`                     |
 | command_id     | `0x02`                     |
-| data_size      | `0x08`                     |
+| data_size      | `0x09`                     |
 | arguments[0]   | store                      |
 | arguments[1]   | led                        |
 | arguments[2]   | `0x01` (Static effect ID)  |
 | arguments[3–4] | `0x00` (padding)           |
-| arguments[5]   | R                          |
-| arguments[6]   | G                          |
-| arguments[7]   | B                          |
+| arguments[5]   | `0x01` (colour count)      |
+| arguments[6]   | R                          |
+| arguments[7]   | G                          |
+| arguments[8]   | B                          |
 
 #### Set Effect: Breathing
 
@@ -357,9 +358,9 @@ data_size varies by breathing type:
 
 | breath_type | data_size | Description                     |
 |-------------|-----------|----------------------------------|
-| `0x01`      | `0x08`    | Single colour                    |
-| `0x02`      | `0x0B`    | Dual colour                      |
-| `0x03`      | `0x05`    | Random (no colour bytes needed)  |
+| `0x01`      | `0x09`    | Single colour                    |
+| `0x02`      | `0x0C`    | Dual colour                      |
+| `0x03`      | `0x06`    | Random (no colour bytes needed)  |
 
 | Field          | Value                         |
 |----------------|-------------------------------|
@@ -369,13 +370,15 @@ data_size varies by breathing type:
 | arguments[0]   | store                         |
 | arguments[1]   | led                           |
 | arguments[2]   | `0x02` (Breathing effect ID)  |
-| arguments[3–4] | `0x00` (reserved)             |
-| arguments[5]   | R1 (types 1 and 2)            |
-| arguments[6]   | G1 (types 1 and 2)            |
-| arguments[7]   | B1 (types 1 and 2)            |
-| arguments[8]   | R2 (type 2 only)              |
-| arguments[9]   | G2 (type 2 only)              |
-| arguments[10]  | B2 (type 2 only)              |
+| arguments[3]   | breath_type (types 1 and 2; `0x00` for type 3) |
+| arguments[4]   | `0x00` (reserved)             |
+| arguments[5]   | colour count (`0x01` type 1, `0x02` type 2; `0x00` for type 3) |
+| arguments[6]   | R1 (types 1 and 2)            |
+| arguments[7]   | G1 (types 1 and 2)            |
+| arguments[8]   | B1 (types 1 and 2)            |
+| arguments[9]   | R2 (type 2 only)              |
+| arguments[10]  | G2 (type 2 only)              |
+| arguments[11]  | B2 (type 2 only)              |
 
 #### Set Effect: Wave
 
@@ -396,7 +399,7 @@ data_size varies by breathing type:
 |----------------|-------------------------------|
 | command_class  | `0x0F`                        |
 | command_id     | `0x02`                        |
-| data_size      | `0x05`                        |
+| data_size      | `0x06`                        |
 | arguments[0]   | store                         |
 | arguments[1]   | led                           |
 | arguments[2]   | `0x03` (Spectrum effect ID)   |
@@ -411,11 +414,12 @@ data_size varies by breathing type:
 | arguments[0]   | store                          |
 | arguments[1]   | led                            |
 | arguments[2]   | `0x05` (Reactive effect ID)    |
-| arguments[3]   | speed: `0x01`=fast, `0x04`=slow |
-| arguments[4]   | `0x00` (padding)               |
-| arguments[5]   | R                              |
-| arguments[6]   | G                              |
-| arguments[7]   | B                              |
+| arguments[3]   | `0x00` (padding)               |
+| arguments[4]   | speed: `0x01`=fast, `0x04`=slow |
+| arguments[5]   | `0x01` (colour count)          |
+| arguments[6]   | R                              |
+| arguments[7]   | G                              |
+| arguments[8]   | B                              |
 
 #### Set Effect: Starlight
 
@@ -435,14 +439,15 @@ data_size varies by starlight type:
 | arguments[0]   | store                           |
 | arguments[1]   | led                             |
 | arguments[2]   | `0x07` (Starlight effect ID)    |
-| arguments[3]   | speed                           |
-| arguments[4]   | `0x00` (reserved)               |
-| arguments[5]   | R1 (types 1 and 2)              |
-| arguments[6]   | G1 (types 1 and 2)              |
-| arguments[7]   | B1 (types 1 and 2)              |
-| arguments[8]   | R2 (type 2 only)                |
-| arguments[9]   | G2 (type 2 only)                |
-| arguments[10]  | B2 (type 2 only)                |
+| arguments[3]   | `0x00` (reserved)               |
+| arguments[4]   | speed                           |
+| arguments[5]   | colour count (`0x01` type 1, `0x02` type 2; `0x00` for type 3) |
+| arguments[6]   | R1 (types 1 and 2)              |
+| arguments[7]   | G1 (types 1 and 2)              |
+| arguments[8]   | B1 (types 1 and 2)              |
+| arguments[9]   | R2 (type 2 only)                |
+| arguments[10]  | G2 (type 2 only)                |
+| arguments[11]  | B2 (type 2 only)                |
 
 #### Set Effect: None (off)
 
@@ -450,7 +455,7 @@ data_size varies by starlight type:
 |----------------|--------------------------|
 | command_class  | `0x0F`                   |
 | command_id     | `0x02`                   |
-| data_size      | `0x05`                   |
+| data_size      | `0x06`                   |
 | arguments[0]   | store                    |
 | arguments[1]   | led                      |
 | arguments[2]   | `0x00` (None effect ID)  |
