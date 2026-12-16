@@ -90,20 +90,27 @@ export function mountLighting(root) {
     const disabled = colorDisabled() ? " disabled" : "";
     const current = controls[colorSlot()];
     const selected = disabled ? undefined : swatchName(current);
-    const dual = effect().colorMode && controls.colorMode === "Dual";
     return `
       <div class="app-control">
         <span class="app-control-head">
           Color
           <span class="rk-slider-value" data-hex>${disabled ? "—" : rgbToHex(current)}</span>
         </span>
-        ${dual ? `
-          <div class="rk-segmented app-segmented" role="group" aria-label="Color to edit">
-            ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment app-segment-color" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}><span class="app-color-dot" data-dot="${name}" style="background: rgb(${controls[name].join(" ")})"></span>${i === 0 ? "First" : "Second"}</button>`).join("")}
-          </div>` : ""}
         <div class="rk-swatches">
           ${SWATCHES.map(({ name, rgb }) => `<button type="button" class="rk-swatch" data-action="swatch" data-value="${name}" data-focus="swatch-${name}" aria-label="${name}" style="background: rgb(${rgb.join(" ")})" ${pressed(name === selected)}${disabled}></button>`).join("")}
           <button type="button" class="rk-swatch app-swatch-custom" data-action="hex" data-focus="hex" aria-haspopup="dialog" aria-label="Custom color" ${pressed(selected === null)}${disabled}></button>
+        </div>
+      </div>
+    `;
+  }
+
+  function slotHtml() {
+    if (!effect().colorMode || controls.colorMode !== "Dual") return "";
+    return `
+      <div class="app-control">
+        <span>Color to edit</span>
+        <div class="rk-segmented app-segmented" role="group" aria-label="Color to edit">
+          ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment app-segment-color" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}><span class="app-color-dot" data-dot="${name}" style="background: rgb(${controls[name].join(" ")})"></span>${i === 0 ? "First" : "Second"}</button>`).join("")}
         </div>
       </div>
     `;
@@ -126,9 +133,10 @@ export function mountLighting(root) {
       <h2 class="rk-card-title">Settings</h2>
       <div class="app-settings-columns">
         <div class="app-settings-column">
-          ${e.colorMode ? segmentedHtml("Color mode", "color-mode", COLOR_MODES.map((m) => [m, m]), controls.colorMode) : ""}
-          ${e.direction ? segmentedHtml("Direction", "direction", DIRECTIONS, controls.direction) : ""}
           ${colorHtml()}
+          ${e.colorMode ? segmentedHtml("Color mode", "color-mode", COLOR_MODES.map((m) => [m, m]), controls.colorMode) : ""}
+          ${slotHtml()}
+          ${e.direction ? segmentedHtml("Direction", "direction", DIRECTIONS, controls.direction) : ""}
           ${e.paint ? `
             <div class="rk-actions">
               <button type="button" class="rk-btn rk-btn-sm" data-action="fill" data-focus="fill">Fill all keys</button>
