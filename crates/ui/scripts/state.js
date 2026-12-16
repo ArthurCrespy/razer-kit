@@ -3,16 +3,24 @@ const subscribers = new Map();
 const data = {
   connectedDevices: [],
   knownDeviceStates: [],
-  activeDevice: null,
+  // Device being edited. Not necessarily connected: see `session.js`.
+  selectedPid: null,
   // Profile applied to the hardware.
   activeProfileId: null,
-  // Profile open in the Profiles detail view (editing only, not applied).
+  // Profile being edited when it is not the active one.
   editingProfileId: null,
   profiles: [],
-  settings: { active_profile_id: null, dont_ask_save_new_device: false },
-  currentView: "devices",
-  brightness: 255,
-  liveApply: true,
+  settings: {
+    dont_ask_save_new_device: false,
+    theme: "system",
+    show_in_menu_bar: true,
+    start_minimized: false,
+    apply_on_connect: true,
+    hid_log: false,
+  },
+  appInfo: null,
+  accessibilityGranted: true,
+  currentView: "lighting",
 };
 
 export const state = {
@@ -25,16 +33,9 @@ export const state = {
     const subs = subscribers.get(key);
     if (subs) subs.forEach((fn) => fn(value));
   },
-  update(key, updater) {
-    const next = updater(data[key]);
-    this.set(key, next);
-  },
   subscribe(key, fn) {
     if (!subscribers.has(key)) subscribers.set(key, new Set());
     subscribers.get(key).add(fn);
     return () => subscribers.get(key).delete(fn);
-  },
-  all() {
-    return { ...data };
   },
 };

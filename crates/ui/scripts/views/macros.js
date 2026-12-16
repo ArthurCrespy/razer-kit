@@ -1,0 +1,269 @@
+import { api, reportError } from "../api.js";
+import { confirmDialog } from "../components/dialog.js";
+import { editorActions, noProfileHtml, pageHeaderHtml, saveButtonHtml, syncSaveButton } from "../components/page-header.js";
+import { icon } from "../icons.js";
+import { currentProfile, draft } from "../session.js";
+import { state } from "../state.js";
+import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
+import { newId } from "../utils/id.js";
+import { keyLabel } from "../utils/keys.js";
+import { DEFAULT_DELAY_MS, eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../utils/macros.js";
+import { openMapping } from "./remap.js";
+
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+// While recording, keys belong to the macro: they must not press the buttons.
+const swallow = (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+export function mountMacros(root) {
+  let selectedId = draft.get().macros[0]?.id ?? null;
+  let eventIndex = 0;
+  let recording = false;
+  let typing = false;
+
+  const macros = () => draft.get().macros;
+  const current = () => macros().find((m) => m.id === selectedId) ?? null;
+  const mappingsOf = (id) => macroMappings(draft.get().key_mappings, id);
+
+  const updateMacro = (patch) =>
+    draft.update({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
+
+  // ─── Markup ────────────────────────────────────────────────────────────────
+
+  function listHtml() {
+    return macros().map((m) => {
+      const [mapping] = mappingsOf(m.id);
+      return `
+        <button type="button" class="rk-list-row" data-action="select" data-value="${esc(m.id)}" data-focus="macro-${esc(m.id)}" ${pressed(m.id === selectedId)}>
+          <span class="app-list-text">
+            <b data-name="${esc(m.id)}">${esc(m.name)}</b>
+            <span class="app-muted">${plural(m.events.length, "event")}</span>
+          </span>
+          ${mapping ? `<span class="rk-keychip">${esc(keyLabel(mapping.source))}</span>` : ""}
+        </button>
+      `;
+    }).join("");
+  }
+
+  function assignedHtml(macro) {
+    const [mapping] = mappingsOf(macro.id);
+    const text = mapping
+      ? `${keyLabel(mapping.source)} · ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
+      : "Not assigned";
+    return `
+      <span class="rk-field">
+        Assigned to
+        <button type="button" class="rk-btn rk-btn-lg" data-action="assigned" data-focus="assigned">${esc(text)}</button>
+      </span>
+    `;
+  }
+
+  function eventHtml(event, index) {
+    const { label, sign, aria } = eventText(event);
+    const kind = { delay: "rk-event-delay", key_down: "rk-event-down" }[event.type] ?? "";
+    return `<button type="button" class="rk-event ${kind}" data-action="event" data-value="${index}" data-focus="event-${index}" aria-label="${esc(aria)}"${index === eventIndex ? ' aria-current="true"' : ""}>${esc(label)}${sign ? `<small>${sign}</small>` : ""}</button>`;
+  }
+
+  function selectedEventHtml(events) {
+    const event = events[eventIndex];
+    if (!event) return "";
+    return `
+      <div class="app-event-bar">
+        <b>Event ${eventIndex + 1} of ${events.length}</b>
+        ${event.type === "delay"
+          ? `<label class="app-inline">Wait <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${event.ms}" data-input="ms" data-focus="ms"> ms</label>`
+          : `<span>${esc(eventText(event).description)}</span>`}
+        <span class="app-grow"></span>
+        <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="-1" data-focus="move-up"${eventIndex === 0 ? " disabled" : ""}>Move up</button>
+        <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="1" data-focus="move-down"${eventIndex === events.length - 1 ? " disabled" : ""}>Move down</button>
+        <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove-event">Remove</button>
+      </div>
+    `;
+  }
+
+  function editorHtml(macro) {
+    const { events } = macro;
+    const locked = recording ? " disabled" : "";
+    return `
+      <div class="app-macro-head">
+        <label class="rk-field app-grow">Name<input class="rk-input app-name" value="${esc(macro.name)}" data-input="name" data-focus="name"></label>
+        ${assignedHtml(macro)}
+      </div>
+      <div class="rk-actions" role="toolbar" aria-label="Macro tools">
+        <button type="button" class="rk-btn ${recording ? "rk-btn-recording" : "rk-btn-record"}" data-action="record">
+          <span class="rk-rec-dot" aria-hidden="true"></span>${recording ? "Stop" : "Record"}
+        </button>
+        <button type="button" class="rk-btn" data-action="delay" data-focus="delay"${locked}>${icon("timer")}Add delay</button>
+        <button type="button" class="rk-btn" data-action="test" data-focus="test"${events.length ? locked : " disabled"}>${icon("play")}Test</button>
+        <span class="app-grow"></span>
+        <button type="button" class="rk-icon-btn" data-action="duplicate" data-focus="duplicate" aria-label="Duplicate macro"${locked}>${icon("copy")}</button>
+        <button type="button" class="rk-icon-btn rk-icon-btn-danger" data-action="delete" aria-label="Delete macro"${locked}>${icon("trash")}</button>
+      </div>
+      ${recording ? `
+        <div class="rk-banner" role="status">
+          <span class="rk-dot rk-dot-danger" aria-hidden="true"></span>
+          Press any keys now. Click Stop when done.
+        </div>` : ""}
+      <div class="app-control">
+        <h2 class="rk-card-title">Sequence</h2>
+        ${events.length
+          ? `<div class="rk-events">${events.map(eventHtml).join("")}</div>`
+          : '<p class="app-note">No event yet. Record keys or add a delay.</p>'}
+      </div>
+      ${recording ? "" : selectedEventHtml(events)}
+    `;
+  }
+
+  function render() {
+    const macro = current();
+    const enrolled = currentProfile() != null;
+    const create = `<button type="button" class="rk-btn" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}New macro</button>`;
+    const header = pageHeaderHtml("Macros", (enrolled ? create : "") + saveButtonHtml());
+    if (!enrolled) {
+      setHtml(root, header + noProfileHtml("Macros are saved in a profile. Create one to record keys."));
+    } else if (!macro) {
+      setHtml(root, `${header}<section class="rk-card"><div class="rk-empty"><p>No macro yet. Record a sequence of keys, then run it from any key.</p></div></section>`);
+    } else {
+      setHtml(root, `
+        ${header}
+        <div class="app-split">
+          <section class="rk-card app-list-card" aria-label="Macro list">${listHtml()}</section>
+          <section class="rk-card app-detail" aria-label="Macro editor">${editorHtml(macro)}</section>
+        </div>
+      `);
+    }
+  }
+
+  // ─── Interaction ───────────────────────────────────────────────────────────
+
+  function add(macro) {
+    selectedId = macro.id;
+    eventIndex = 0;
+    draft.update({ macros: [...macros(), macro] });
+    root.querySelector('[data-input="name"]')?.select();
+  }
+
+  async function startRecording() {
+    try {
+      await api.startMacroRecording();
+      recording = true;
+      window.addEventListener("keydown", swallow, true);
+      window.addEventListener("keyup", swallow, true);
+      render();
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  async function stopRecording() {
+    recording = false;
+    window.removeEventListener("keydown", swallow, true);
+    window.removeEventListener("keyup", swallow, true);
+    try {
+      const { events } = await api.stopMacroRecording();
+      const previous = current()?.events ?? [];
+      eventIndex = events.length ? previous.length : eventIndex;
+      if (events.length) updateMacro({ events: [...previous, ...events] });
+    } catch (err) {
+      reportError(err);
+    }
+    render();
+  }
+
+  async function remove() {
+    const macro = current();
+    const bound = mappingsOf(macro.id);
+    const ok = await confirmDialog({
+      title: `Delete ${macro.name}?`,
+      message: bound.length
+        ? `${bound.map((m) => keyLabel(m.source)).join(", ")} will go back to its default action.`
+        : "It is not assigned to any key.",
+      confirmLabel: "Delete macro",
+      danger: true,
+    });
+    if (!ok) return;
+    selectedId = macros().find((m) => m.id !== macro.id)?.id ?? null;
+    eventIndex = 0;
+    draft.update({
+      macros: macros().filter((m) => m.id !== macro.id),
+      key_mappings: draft.get().key_mappings.filter((m) => !bound.includes(m)),
+    });
+  }
+
+  onAction(root, {
+    ...editorActions,
+    new: () => add({ id: newId(), name: "New macro", events: [] }),
+    select: (el) => {
+      if (recording) return;
+      selectedId = el.dataset.value;
+      eventIndex = 0;
+      render();
+    },
+    assigned: () => {
+      const [mapping] = mappingsOf(selectedId);
+      if (mapping) openMapping(mapping.layer, mapping.source);
+      state.set("currentView", "remap");
+    },
+    record: () => (recording ? stopRecording() : startRecording()),
+    delay: () => {
+      const { events } = current();
+      const at = events.length ? eventIndex + 1 : 0;
+      eventIndex = at;
+      updateMacro({ events: insertEvent(events, at, { type: "delay", ms: DEFAULT_DELAY_MS }) });
+    },
+    test: () => api.playMacro(current()).catch(reportError),
+    duplicate: () => add({ ...current(), id: newId(), name: `${current().name} copy` }),
+    delete: remove,
+    event: (el) => {
+      eventIndex = Number(el.dataset.value);
+      render();
+    },
+    move: (el) => {
+      const step = Number(el.dataset.value);
+      const from = eventIndex;
+      eventIndex += step;
+      updateMacro({ events: moveEvent(current().events, from, step) });
+    },
+    "remove-event": () => {
+      const events = removeEvent(current().events, eventIndex);
+      eventIndex = Math.max(0, Math.min(eventIndex, events.length - 1));
+      updateMacro({ events });
+    },
+  });
+
+  root.addEventListener("input", (event) => {
+    if (event.target.dataset.input !== "name") return;
+    typing = true;
+    updateMacro({ name: event.target.value });
+    typing = false;
+    root.querySelector(`[data-name="${CSS.escape(selectedId)}"]`).textContent = event.target.value;
+    syncSaveButton(root);
+  });
+
+  root.addEventListener("change", (event) => {
+    if (event.target.dataset.input !== "ms") return;
+    const ms = Math.max(0, Math.round(Number(event.target.value)) || 0);
+    updateMacro({ events: current().events.map((e, i) => (i === eventIndex ? { ...e, ms } : e)) });
+  });
+
+  const unsubscribe = draft.subscribe(() => {
+    if (typing || !draft.get()) return;
+    if (!current()) {
+      selectedId = macros()[0]?.id ?? null;
+      eventIndex = 0;
+    }
+    render();
+  });
+
+  render();
+  return {
+    render,
+    destroy() {
+      unsubscribe();
+      if (recording) stopRecording();
+    },
+  };
+}

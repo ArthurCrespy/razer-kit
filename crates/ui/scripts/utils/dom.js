@@ -5,20 +5,32 @@ export function esc(s) {
   })[c]);
 }
 
-/** Show the right-hand info sidebar and render into it. */
-export function setInfoSidebar(renderer, ...args) {
-  const layout = document.querySelector(".app-layout");
-  const sidebar = document.getElementById("info-sidebar");
-  if (!layout || !sidebar) return;
-  layout.setAttribute("data-info", "on");
-  renderer(sidebar, ...args);
+/**
+ * Replace the content of `root`, keeping keyboard focus on the element that
+ * carries the same `data-focus` value as the one focused before.
+ */
+export function setHtml(root, html) {
+  const focused = root.contains(document.activeElement)
+    ? document.activeElement.closest("[data-focus]")?.dataset.focus
+    : null;
+  root.innerHTML = html;
+  if (focused) root.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 }
 
-/** Hide and empty the right-hand info sidebar. */
-export function clearInfoSidebar() {
-  const layout = document.querySelector(".app-layout");
-  const sidebar = document.getElementById("info-sidebar");
-  if (!layout || !sidebar) return;
-  layout.removeAttribute("data-info");
-  sidebar.innerHTML = "";
+/**
+ * Delegate clicks on `[data-action]` descendants of `root` to `handlers`,
+ * called with the clicked element. Bind once per root: it survives re-renders.
+ */
+export function onAction(root, handlers) {
+  root.addEventListener("click", (event) => {
+    const el = event.target.closest("[data-action]");
+    if (!el || !root.contains(el) || el.disabled) return;
+    const handler = handlers[el.dataset.action];
+    if (!handler) return;
+    event.preventDefault();
+    handler(el, event);
+  });
 }
+
+/** `aria-pressed` attribute for tiles, segments, swatches and keys. */
+export const pressed = (on) => `aria-pressed="${on ? "true" : "false"}"`;
