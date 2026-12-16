@@ -121,3 +121,41 @@ fn frame_out_of_range_is_ignored() {
     frame.set_key(99, 99, RgbColor::new(1, 2, 3));
     assert_eq!(frame.get_key(99, 99), None);
 }
+
+#[test]
+fn frame_packets_cover_only_the_device_matrix() {
+    let mut frame = KeyboardFrame::new();
+    frame.set_key(4, 14, RgbColor::new(1, 2, 3));
+    let packets = frame.packets(5, 15);
+    assert_eq!(packets.len(), 6, "5 row packets + apply");
+
+    let last_row = packets[4].serialize();
+    assert_eq!(last_row[7], 0x03);
+    assert_eq!(last_row[10], 4, "row index");
+    assert_eq!(last_row[11], 0, "start_col");
+    assert_eq!(last_row[12], 14, "end_col");
+    assert_eq!(last_row[5], 5 + 15 * 3, "data_size");
+    assert_eq!(&last_row[13 + 14 * 3..13 + 15 * 3], &[1, 2, 3]);
+
+    let apply = packets[5].serialize();
+    assert_eq!(apply[7], 0x02);
+    assert_eq!(apply[10], 0x08);
+}
+
+#[test]
+fn frame_packets_clamp_to_frame_size() {
+    let frame = KeyboardFrame::new();
+    let packets = frame.packets(99, 99);
+    assert_eq!(packets.len(), FRAME_ROWS + 1);
+    assert_eq!(packets[0].serialize()[12], (FRAME_COLS - 1) as u8);
+}
+
+#[test]
+fn huntsman_mini_matrix_is_5_by_15() {
+    let db = razer_kit_core::database::DeviceDatabase::load();
+    let matrix = db
+        .lookup(0x0257)
+        .and_then(|d| d.matrix)
+        .expect("Huntsman Mini has a matrix");
+    assert_eq!((matrix.rows, matrix.cols), (5, 15));
+}

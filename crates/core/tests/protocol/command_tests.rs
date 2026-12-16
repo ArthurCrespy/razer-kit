@@ -228,6 +228,8 @@ fn test_ext_custom_frame_row() {
     assert_eq!(buf[5], 17, "data_size");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x03);
+    assert_eq!(buf[8], 0, "args[0] left at 0");
+    assert_eq!(buf[9], 0, "args[1] left at 0");
     assert_eq!(buf[10], 2, "args[2] row");
     assert_eq!(buf[11], 0, "args[3] start_col");
     assert_eq!(buf[12], 3, "args[4] end_col");
@@ -239,12 +241,14 @@ fn test_ext_custom_frame_row() {
 
 #[test]
 fn test_ext_custom_frame_apply() {
-    let pkt = RazerPacket::ext_custom_frame_apply(VARSTORE, BACKLIGHT_LED);
+    let pkt = RazerPacket::ext_custom_frame_apply();
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x05, "data_size");
+    assert_eq!(buf[5], 0x0C, "data_size");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
-    assert_eq!(buf[10], 0x05, "args[2] effect type=custom");
+    assert_eq!(buf[8], 0, "args[0]");
+    assert_eq!(buf[9], 0, "args[1]");
+    assert_eq!(buf[10], 0x08, "args[2] effect type=custom frame");
     assert!(crc_valid(&buf));
 }
 
