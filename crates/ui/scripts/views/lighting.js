@@ -95,12 +95,12 @@ export function mountLighting(root) {
       <div class="app-control">
         <span class="app-control-head">
           Color
-          ${dual ? `
-            <span class="rk-segmented" role="group" aria-label="Color to edit">
-              ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment app-segment-sm" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}>${i === 0 ? "First" : "Second"}</button>`).join("")}
-            </span>` : ""}
           <span class="rk-slider-value" data-hex>${disabled ? "—" : rgbToHex(current)}</span>
         </span>
+        ${dual ? `
+          <div class="rk-segmented app-segmented" role="group" aria-label="Color to edit">
+            ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment app-segment-color" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}><span class="app-color-dot" data-dot="${name}" style="background: rgb(${controls[name].join(" ")})"></span>${i === 0 ? "First" : "Second"}</button>`).join("")}
+          </div>` : ""}
         <div class="rk-swatches">
           ${SWATCHES.map(({ name, rgb }) => `<button type="button" class="rk-swatch" data-action="swatch" data-value="${name}" data-focus="swatch-${name}" aria-label="${name}" style="background: rgb(${rgb.join(" ")})" ${pressed(name === selected)}${disabled}></button>`).join("")}
           <button type="button" class="rk-swatch app-swatch-custom" data-action="hex" data-focus="hex" aria-haspopup="dialog" aria-label="Custom color" ${pressed(selected === null)}${disabled}></button>
@@ -185,6 +185,8 @@ export function mountLighting(root) {
         commit({ [colorSlot()]: rgb });
         renderPreview();
         root.querySelector("[data-hex]").textContent = rgbToHex(rgb);
+        const dot = root.querySelector(`[data-dot="${colorSlot()}"]`);
+        if (dot) dot.style.background = `rgb(${rgb.join(" ")})`;
       },
     });
     openPopover(button, picker, { onClose: render });
