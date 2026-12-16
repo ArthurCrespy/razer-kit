@@ -27,6 +27,15 @@ test("speed is limited to what the effect supports and the slider is fast to the
   for (const speed of [1, 2, 3, 4]) assert.equal(sliderToSpeed(speedToSlider(speed, 4), 4), speed);
 });
 
+test("every animated effect has a speed, the fixed ones have none", () => {
+  const withSpeed = EFFECTS.filter((e) => e.speeds).map((e) => e.id);
+  assert.deepEqual(withSpeed, ["breathing", "wave", "spectrum", "reactive", "starlight"]);
+  for (const { id, speeds } of EFFECTS) {
+    const { speed } = controlsToLighting({ ...defaultControls(), effect: id, speed: 3 });
+    assert.equal(speed, speeds ? 3 : undefined, id);
+  }
+});
+
 test("brightness is shown in percent, never below 10", () => {
   assert.equal(levelToPercent(255), 100);
   assert.equal(levelToPercent(0), 10);
@@ -96,5 +105,5 @@ test("a new device profile starts from the last known state", () => {
   });
   assert.deepEqual([profile.lighting, profile.brightness, profile.dpi_x, profile.dpi_y], [{ type: "none" }, 12, 800, 900]);
   assert.equal(profile.hypershift_key, null);
-  assert.deepEqual(defaultDeviceProfile(599).lighting, { type: "spectrum" });
+  assert.deepEqual(defaultDeviceProfile(599).lighting, { type: "spectrum", speed: 2 });
 });

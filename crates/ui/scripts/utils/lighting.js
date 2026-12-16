@@ -6,9 +6,9 @@
 
 export const EFFECTS = [
   { id: "static", label: "Static", color: true },
-  { id: "breathing", label: "Breathing", color: true, colorMode: true },
-  { id: "wave", label: "Wave", direction: true },
-  { id: "spectrum", label: "Spectrum" },
+  { id: "breathing", label: "Breathing", color: true, colorMode: true, speeds: 4 },
+  { id: "wave", label: "Wave", direction: true, speeds: 4 },
+  { id: "spectrum", label: "Spectrum", speeds: 4 },
   { id: "reactive", label: "Reactive", color: true, speeds: 4 },
   { id: "starlight", label: "Starlight", color: true, colorMode: true, speeds: 3 },
   { id: "custom", label: "Custom", color: true, paint: true },
@@ -24,7 +24,7 @@ export const SWATCHES = [
   { name: "White", rgb: [242, 242, 242] },
 ];
 
-export const DEFAULT_LIGHTING = Object.freeze({ type: "spectrum" });
+export const DEFAULT_LIGHTING = Object.freeze({ type: "spectrum", speed: 2 });
 
 const MIN_BRIGHTNESS = 10;
 
@@ -49,7 +49,7 @@ export function controlsToLighting(c) {
     case "static":
       return { type: "static", r, g, b };
     case "breathing":
-      return { type: "breathing", mode: c.colorMode, r1: r, g1: g, b1: b, r2, g2, b2 };
+      return { type: "breathing", mode: c.colorMode, speed, r1: r, g1: g, b1: b, r2, g2, b2 };
     case "wave":
       return { type: "wave", direction: c.direction, speed };
     case "reactive":
@@ -61,7 +61,7 @@ export function controlsToLighting(c) {
     case "none":
       return { type: "none" };
     default:
-      return { ...DEFAULT_LIGHTING };
+      return { type: "spectrum", speed };
   }
 }
 

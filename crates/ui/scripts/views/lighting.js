@@ -118,11 +118,12 @@ export function mountLighting(root) {
 
   function speedHtml() {
     const { speeds } = effect();
-    const value = speeds ? speedToSlider(controls.speed, speeds) : 1;
+    if (!speeds) return "";
+    const value = speedToSlider(controls.speed, speeds);
     return `
       <label class="rk-slider">
-        <span class="rk-slider-head">Speed <span class="rk-slider-value" data-speed>${speeds ? value : "—"}</span></span>
-        <input type="range" min="1" max="${speeds ?? 4}" value="${value}" data-input="speed" data-focus="speed"${speeds ? "" : " disabled"}>
+        <span class="rk-slider-head">Speed <span class="rk-slider-value" data-speed>${value}</span></span>
+        <input type="range" min="1" max="${speeds}" value="${value}" data-input="speed" data-focus="speed">
       </label>
     `;
   }
