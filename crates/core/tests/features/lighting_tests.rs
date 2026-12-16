@@ -39,10 +39,10 @@ fn effect_breathing_dual_encodes_both_colours() {
         b2: 0x33,
     };
     let buf = effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize();
-    assert_eq!(buf[5], 0x0B, "data_size for dual breathing");
+    assert_eq!(buf[5], 0x0C, "data_size for dual breathing");
     assert_eq!(buf[10], 0x02, "effect type = breathing");
-    assert_eq!([buf[13], buf[14], buf[15]], [0xAA, 0xBB, 0xCC]);
-    assert_eq!([buf[16], buf[17], buf[18]], [0x11, 0x22, 0x33]);
+    assert_eq!([buf[14], buf[15], buf[16]], [0xAA, 0xBB, 0xCC]);
+    assert_eq!([buf[17], buf[18], buf[19]], [0x11, 0x22, 0x33]);
     assert!(crc_valid(&buf));
 }
 
@@ -53,9 +53,9 @@ fn effect_wave_encodes_direction_and_speed() {
         speed: 0x20,
     };
     let buf = effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize();
-    assert_eq!(buf[10], 0x03, "effect type = wave");
+    assert_eq!(buf[10], 0x04, "effect type = wave");
     assert_eq!(buf[11], 0x02, "direction = right-to-left");
-    assert_eq!(buf[12], 0x20, "speed");
+    assert_eq!(buf[12], 0x28, "speed is fixed, the speed argument is ignored");
     assert!(crc_valid(&buf));
 }
 
@@ -70,7 +70,7 @@ fn effect_none_and_spectrum_have_fixed_payload() {
     let spectrum = LightingEffect::Spectrum
         .to_packet(VARSTORE, BACKLIGHT_LED)
         .serialize();
-    assert_eq!(spectrum[10], 0x04);
+    assert_eq!(spectrum[10], 0x03);
     assert!(crc_valid(&spectrum));
 }
 

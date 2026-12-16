@@ -10,15 +10,16 @@ fn crc_valid(buf: &[u8; 90]) -> bool {
 fn test_ext_effect_static_green() {
     let pkt = RazerPacket::ext_effect_static(VARSTORE, BACKLIGHT_LED, 0, 0xFF, 0);
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x08, "data_size");
+    assert_eq!(buf[5], 0x09, "data_size");
     assert_eq!(buf[6], 0x0F, "command_class");
     assert_eq!(buf[7], 0x02, "command_id");
     assert_eq!(buf[8], 0x01, "args[0] store=VARSTORE");
     assert_eq!(buf[9], 0x05, "args[1] led=BACKLIGHT_LED");
     assert_eq!(buf[10], 0x01, "args[2] effect type static");
-    assert_eq!(buf[13], 0x00, "args[5] r=0");
-    assert_eq!(buf[14], 0xFF, "args[6] g=0xFF");
-    assert_eq!(buf[15], 0x00, "args[7] b=0");
+    assert_eq!(buf[13], 0x01, "args[5] colour count");
+    assert_eq!(buf[14], 0x00, "args[6] r=0");
+    assert_eq!(buf[15], 0xFF, "args[7] g=0xFF");
+    assert_eq!(buf[16], 0x00, "args[8] b=0");
     assert!(crc_valid(&buf), "CRC must be valid");
 }
 
@@ -30,7 +31,7 @@ fn test_ext_effect_static_crc_nostore() {
     assert_eq!(buf[7], 0x02);
     assert_eq!(buf[8], NOSTORE);
     assert_eq!(buf[9], SCROLL_LED);
-    assert_eq!(buf[13], 0xFF);
+    assert_eq!(buf[14], 0xFF);
     assert!(crc_valid(&buf));
 }
 
@@ -39,16 +40,18 @@ fn test_ext_effect_breathing_single() {
     let pkt =
         RazerPacket::ext_effect_breathing(VARSTORE, BACKLIGHT_LED, 1, 0xAA, 0xBB, 0xCC, 0, 0, 0);
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x08, "data_size for single breathing");
+    assert_eq!(buf[5], 0x09, "data_size for single breathing");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
     assert_eq!(buf[10], 0x02, "args[2] effect type=breathing");
-    assert_eq!(buf[13], 0xAA, "args[5] r1");
-    assert_eq!(buf[14], 0xBB, "args[6] g1");
-    assert_eq!(buf[15], 0xCC, "args[7] b1");
-    assert_eq!(buf[16], 0x00, "args[8] r2 must be 0");
-    assert_eq!(buf[17], 0x00, "args[9] g2 must be 0");
-    assert_eq!(buf[18], 0x00, "args[10] b2 must be 0");
+    assert_eq!(buf[11], 0x01, "args[3] colour count");
+    assert_eq!(buf[13], 0x01, "args[5] colour count");
+    assert_eq!(buf[14], 0xAA, "args[6] r1");
+    assert_eq!(buf[15], 0xBB, "args[7] g1");
+    assert_eq!(buf[16], 0xCC, "args[8] b1");
+    assert_eq!(buf[17], 0x00, "args[9] r2 must be 0");
+    assert_eq!(buf[18], 0x00, "args[10] g2 must be 0");
+    assert_eq!(buf[19], 0x00, "args[11] b2 must be 0");
     assert!(crc_valid(&buf));
 }
 
@@ -66,13 +69,15 @@ fn test_ext_effect_breathing_dual() {
         0x66,
     );
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x0B, "data_size for dual breathing");
-    assert_eq!(buf[13], 0x11, "r1");
-    assert_eq!(buf[14], 0x22, "g1");
-    assert_eq!(buf[15], 0x33, "b1");
-    assert_eq!(buf[16], 0x44, "r2");
-    assert_eq!(buf[17], 0x55, "g2");
-    assert_eq!(buf[18], 0x66, "b2");
+    assert_eq!(buf[5], 0x0C, "data_size for dual breathing");
+    assert_eq!(buf[11], 0x02, "args[3] colour count");
+    assert_eq!(buf[13], 0x02, "args[5] colour count");
+    assert_eq!(buf[14], 0x11, "r1");
+    assert_eq!(buf[15], 0x22, "g1");
+    assert_eq!(buf[16], 0x33, "b1");
+    assert_eq!(buf[17], 0x44, "r2");
+    assert_eq!(buf[18], 0x55, "g2");
+    assert_eq!(buf[19], 0x66, "b2");
     assert!(crc_valid(&buf));
 }
 
@@ -90,9 +95,9 @@ fn test_ext_effect_breathing_random() {
         0xFF,
     );
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x05, "data_size for random breathing");
-    assert_eq!(buf[13], 0x00, "r1 must be 0 for random");
-    assert_eq!(buf[16], 0x00, "r2 must be 0 for random");
+    assert_eq!(buf[5], 0x06, "data_size for random breathing");
+    assert_eq!(buf[14], 0x00, "r1 must be 0 for random");
+    assert_eq!(buf[17], 0x00, "r2 must be 0 for random");
     assert!(crc_valid(&buf));
 }
 
@@ -100,10 +105,10 @@ fn test_ext_effect_breathing_random() {
 fn test_ext_effect_spectrum() {
     let pkt = RazerPacket::ext_effect_spectrum(VARSTORE, BACKLIGHT_LED);
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x05, "data_size");
+    assert_eq!(buf[5], 0x06, "data_size");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
-    assert_eq!(buf[10], 0x04, "args[2] effect type=spectrum");
+    assert_eq!(buf[10], 0x03, "args[2] effect type=spectrum");
     assert!(crc_valid(&buf));
 }
 
@@ -114,9 +119,9 @@ fn test_ext_effect_wave() {
     assert_eq!(buf[5], 0x06, "data_size");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
-    assert_eq!(buf[10], 0x03, "args[2] effect type=wave");
+    assert_eq!(buf[10], 0x04, "args[2] effect type=wave");
     assert_eq!(buf[11], 1, "args[3] direction=1");
-    assert_eq!(buf[12], 2, "args[4] speed=2");
+    assert_eq!(buf[12], 0x28, "args[4] speed is fixed, the speed argument is ignored");
     assert!(crc_valid(&buf));
 }
 
@@ -128,10 +133,12 @@ fn test_ext_effect_reactive() {
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
     assert_eq!(buf[10], 0x05, "args[2] effect type=reactive");
-    assert_eq!(buf[11], 2, "args[3] speed");
-    assert_eq!(buf[13], 0xDE, "args[5] r");
-    assert_eq!(buf[14], 0xAD, "args[6] g");
-    assert_eq!(buf[15], 0xBE, "args[7] b");
+    assert_eq!(buf[11], 0, "args[3] unused");
+    assert_eq!(buf[12], 2, "args[4] speed");
+    assert_eq!(buf[13], 0x01, "args[5] colour count");
+    assert_eq!(buf[14], 0xDE, "args[6] r");
+    assert_eq!(buf[15], 0xAD, "args[7] g");
+    assert_eq!(buf[16], 0xBE, "args[8] b");
     assert!(crc_valid(&buf));
 }
 
@@ -142,11 +149,12 @@ fn test_ext_effect_starlight_single() {
     let buf = pkt.serialize();
     assert_eq!(buf[5], 0x09, "data_size for single starlight");
     assert_eq!(buf[10], 0x07, "args[2] effect type=starlight");
-    assert_eq!(buf[11], 3, "args[3] speed");
-    assert_eq!(buf[13], 0xAA, "args[5] r1");
-    assert_eq!(buf[14], 0xBB, "args[6] g1");
-    assert_eq!(buf[15], 0xCC, "args[7] b1");
-    assert_eq!(buf[16], 0x00, "r2 must be 0 for single");
+    assert_eq!(buf[12], 3, "args[4] speed");
+    assert_eq!(buf[13], 0x01, "args[5] colour count");
+    assert_eq!(buf[14], 0xAA, "args[6] r1");
+    assert_eq!(buf[15], 0xBB, "args[7] g1");
+    assert_eq!(buf[16], 0xCC, "args[8] b1");
+    assert_eq!(buf[17], 0x00, "r2 must be 0 for single");
     assert!(crc_valid(&buf));
 }
 
@@ -166,10 +174,12 @@ fn test_ext_effect_starlight_dual() {
     );
     let buf = pkt.serialize();
     assert_eq!(buf[5], 0x0C, "data_size for dual starlight");
-    assert_eq!(buf[13], 0x11, "r1");
-    assert_eq!(buf[16], 0x44, "r2");
-    assert_eq!(buf[17], 0x55, "g2");
-    assert_eq!(buf[18], 0x66, "b2");
+    assert_eq!(buf[12], 1, "args[4] speed");
+    assert_eq!(buf[13], 0x02, "args[5] colour count");
+    assert_eq!(buf[14], 0x11, "r1");
+    assert_eq!(buf[17], 0x44, "r2");
+    assert_eq!(buf[18], 0x55, "g2");
+    assert_eq!(buf[19], 0x66, "b2");
     assert!(crc_valid(&buf));
 }
 
@@ -186,7 +196,7 @@ fn test_ext_effect_starlight_random() {
 fn test_ext_effect_none() {
     let pkt = RazerPacket::ext_effect_none(VARSTORE, BACKLIGHT_LED);
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 0x05, "data_size");
+    assert_eq!(buf[5], 0x06, "data_size");
     assert_eq!(buf[6], 0x0F);
     assert_eq!(buf[7], 0x02);
     assert_eq!(buf[10], 0x00, "args[2] effect type=none");
