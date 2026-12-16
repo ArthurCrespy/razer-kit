@@ -1,7 +1,7 @@
 import { createColorPicker } from "../components/color-picker.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
 import {
-  draftButtonsHtml, editorActions, pageHeaderHtml, profilePickerHtml, syncDraftButtons,
+  draftButtonsHtml, editorActions, pageHeaderHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { openPopover } from "../components/popover.js";
 import { icon } from "../icons.js";
@@ -162,7 +162,7 @@ export function mountLighting(root) {
   function render() {
     const keyboard = isKeyboard(currentPid());
     setHtml(root, `
-      ${pageHeaderHtml("Lighting", draftButtonsHtml() + profilePickerHtml())}
+      ${pageHeaderHtml("Lighting", draftButtonsHtml())}
       ${keyboard ? `<section class="rk-card app-hero" aria-label="Live preview" data-preview>${previewHtml()}</section>` : ""}
       <div class="app-lighting-cards">
         <section class="rk-card app-card-tight">

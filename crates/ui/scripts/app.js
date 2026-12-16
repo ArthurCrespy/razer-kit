@@ -1,6 +1,7 @@
 import { api, reportError } from "./api.js";
 import { loadLayouts, selectLayout } from "./components/deck.js";
 import { confirmDialog, openDialog } from "./components/dialog.js";
+import { openProfileMenu, profilePickerHtml } from "./components/profile-picker.js";
 import { icon } from "./icons.js";
 import {
   activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, isKeyboard,
@@ -59,6 +60,10 @@ function renderSidebar() {
       <span class="rk-version">${version ? `v${esc(version)}` : ""}</span>
     </div>
     <div class="app-devices">
+      <span class="rk-overline">Profile</span>
+      ${profilePickerHtml()}
+    </div>
+    <div class="app-devices">
       <span class="rk-overline">Devices</span>
       ${devicesHtml()}
     </div>
@@ -79,6 +84,7 @@ function renderShell() {
   `;
   onAction(document.getElementById("sidebar"), {
     navigate: (el) => state.set("currentView", el.dataset.value),
+    "pick-profile": openProfileMenu,
     device: async (el) => {
       const pid = Number(el.dataset.value);
       if (pid === currentPid() && state.get("editingProfileId") == null) {

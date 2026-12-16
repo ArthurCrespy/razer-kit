@@ -14,6 +14,8 @@ b { font-weight: 600; }
 .rk-device-empty { border: 1px dashed var(--border-control); background: transparent; font-weight: 400; }
 .app-device-idle { background: transparent; box-shadow: none; color: var(--ink-secondary); }
 .app-sidebar .rk-sticker { cursor: default; }
+.app-profile-picker { width: 100%; }
+.app-profile-picker-name { flex: 1; min-width: 0; line-height: 18px; overflow: hidden; text-align: left; text-overflow: ellipsis; }
 @media (min-width: 961px) {
   .app-sidebar { position: sticky; top: 0; flex: 0 0 var(--size-sidebar); height: 100vh; overflow-y: auto; }
 }
@@ -24,6 +26,7 @@ b { font-weight: 600; }
   .app-sidebar .rk-version, .app-sidebar .rk-overline, .app-sidebar .rk-sticker { display: none; }
   .app-sidebar .app-devices, .app-sidebar .rk-nav { flex-flow: row wrap; }
   .app-sidebar .rk-nav-item, .app-sidebar .rk-device { width: auto; white-space: nowrap; }
+  .app-profile-picker { width: auto; max-width: var(--size-sidebar); }
   .app-sidebar .rk-sidebar-foot { margin: 0 0 0 auto; }
 }
 @media (max-width: 780px) {
