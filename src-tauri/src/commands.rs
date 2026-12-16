@@ -1,123 +1,25 @@
 use std::collections::HashMap;
-use std::fs;
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
+use uuid::Uuid;
 
-use razer_kit_core::database::{DeviceDatabase, DeviceType};
+use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
-use razer_kit_core::features::lighting::{ColorMode, LightingEffect, LightingEngine, WaveDirection};
+use razer_kit_core::features::lighting::{
+    led_zones, ColorMode, LightingEffect, LightingEngine, WaveDirection,
+};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
-use razer_kit_core::protocol::command::{BACKLIGHT_LED, LOGO_LED, SCROLL_LED};
+use razer_kit_core::profile::{
+    delete_profile as core_delete_profile, load_all_profiles, save_profile as core_save_profile,
+    DeviceProfile, Profile, ProfileManager,
+};
+use razer_kit_core::protocol::command::BACKLIGHT_LED;
+use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
+use razer_kit_core::storage::settings::Settings;
 
-fn profiles_dir() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("razer-kit").join("profiles"))
-}
-
-fn active_profile_file() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("razer-kit").join("active_profile"))
-}
-
-fn persist_profile(dto: &ProfileDto) -> Result<(), String> {
-    let dir = profiles_dir().ok_or_else(|| "cannot resolve config directory".to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| format!("mkdir profiles: {e}"))?;
-    let path = dir.join(format!("{}.json", dto.id));
-    let json = serde_json::to_string_pretty(dto).map_err(|e| format!("serialize profile: {e}"))?;
-    fs::write(&path, json).map_err(|e| format!("write profile: {e}"))
-}
-
-fn remove_profile_file(id: &str) {
-    if let Some(dir) = profiles_dir() {
-        let _ = fs::remove_file(dir.join(format!("{id}.json")));
-    }
-}
-
-fn load_profiles_from_disk() -> Vec<ProfileDto> {
-    let dir = match profiles_dir() {
-        Some(d) => d,
-        None => return Vec::new(),
-    };
-    if !dir.exists() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let entries = match fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(e) => {
-            log::warn!("profiles: read_dir failed: {e}");
-            return Vec::new();
-        }
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("json") {
-            continue;
-        }
-        match fs::read(&path).map(|b| serde_json::from_slice::<ProfileDto>(&b)) {
-            Ok(Ok(p)) => out.push(p),
-            Ok(Err(e)) => log::warn!("profiles: skipping {}: parse error: {e}", path.display()),
-            Err(e) => log::warn!("profiles: skipping {}: read error: {e}", path.display()),
-        }
-    }
-    out
-}
-
-fn persist_active_id(id: &str) {
-    let Some(file) = active_profile_file() else {
-        return;
-    };
-    if let Some(parent) = file.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Err(e) = fs::write(&file, id) {
-        log::warn!("profiles: failed to write active_profile: {e}");
-    }
-}
-
-fn clear_active_id() {
-    if let Some(file) = active_profile_file() {
-        let _ = fs::remove_file(file);
-    }
-}
-
-fn load_active_id_from_disk() -> Option<String> {
-    let file = active_profile_file()?;
-    fs::read_to_string(&file)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-}
-
-pub struct AppState {
-    pub device_manager: DeviceManager,
-    pub database: DeviceDatabase,
-    pub open_devices: Mutex<HashMap<u16, RazerDevice>>,
-    pub profiles: Mutex<Vec<ProfileDto>>,
-    pub active_profile: Mutex<Option<String>>,
-}
-
-impl AppState {
-    pub fn new() -> Result<Self, RazerError> {
-        let db = DeviceDatabase::load();
-        let device_manager = DeviceManager::with_database(db.clone())?;
-        let profiles = load_profiles_from_disk();
-        let active_profile = load_active_id_from_disk();
-        log::info!(
-            "startup: loaded {} profile(s), active = {:?}",
-            profiles.len(),
-            active_profile
-        );
-        Ok(Self {
-            device_manager,
-            database: db,
-            open_devices: Mutex::new(HashMap::new()),
-            profiles: Mutex::new(profiles),
-            active_profile: Mutex::new(active_profile),
-        })
-    }
-}
+use crate::util::now_iso;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeviceInfoDto {
@@ -127,49 +29,318 @@ pub struct DeviceInfoDto {
     pub led_zones: Vec<String>,
     pub firmware: Option<String>,
     pub serial: Option<String>,
+    pub battery: Option<u8>,
+    pub charging: Option<bool>,
+    pub connected: bool,
+    pub last_seen: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BatteryDto {
+    pub level: u8,
+    pub charging: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProfileDto {
     pub id: String,
     pub name: String,
-    pub device_pid: u16,
     #[serde(default)]
-    pub effect: Option<String>,
+    pub created_at: String,
     #[serde(default)]
-    pub r: u8,
+    pub updated_at: String,
     #[serde(default)]
-    pub g: u8,
-    #[serde(default)]
-    pub b: u8,
-    #[serde(default)]
-    pub r2: u8,
-    #[serde(default)]
-    pub g2: u8,
-    #[serde(default)]
-    pub b2: u8,
-    #[serde(default = "default_speed")]
-    pub speed: u8,
-    #[serde(default = "default_direction")]
-    pub direction: u8,
-    #[serde(default = "default_color_mode")]
-    pub color_mode: u8,
-    #[serde(default)]
-    pub brightness: u8,
+    pub devices: HashMap<u16, DeviceProfile>,
 }
 
-fn default_speed() -> u8 {
-    1
+impl From<Profile> for ProfileDto {
+    fn from(p: Profile) -> Self {
+        Self {
+            id: p.id.to_string(),
+            name: p.name,
+            created_at: p.created_at,
+            updated_at: p.updated_at,
+            devices: p.devices,
+        }
+    }
 }
-fn default_direction() -> u8 {
-    1
+
+impl TryFrom<ProfileDto> for Profile {
+    type Error = String;
+
+    fn try_from(dto: ProfileDto) -> Result<Self, String> {
+        // Reject rather than mint a fresh id: a new random id on every save
+        // would write a new profile file (a duplicate) each time.
+        let id = Uuid::parse_str(&dto.id).map_err(|_| format!("invalid profile id: {}", dto.id))?;
+
+        Ok(Profile {
+            id,
+            name: dto.name,
+            created_at: dto.created_at,
+            updated_at: dto.updated_at,
+            devices: dto.devices,
+        })
+    }
 }
-fn default_color_mode() -> u8 {
-    1
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SettingsDto {
+    pub active_profile_id: Option<String>,
+    pub dont_ask_save_new_device: bool,
+}
+
+impl From<&Settings> for SettingsDto {
+    fn from(s: &Settings) -> Self {
+        Self {
+            active_profile_id: s.active_profile_id.map(|u| u.to_string()),
+            dont_ask_save_new_device: s.dont_ask_save_new_device,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceStateDto {
+    pub pid: u16,
+    pub name: String,
+    pub firmware: Option<String>,
+    pub serial: Option<String>,
+    pub last_lighting: Option<LightingEffect>,
+    pub last_brightness: Option<u8>,
+    pub last_dpi: Option<(u16, u16)>,
+    pub last_poll_rate: Option<u8>,
+    pub connected: bool,
+    pub last_seen: String,
+}
+
+impl From<&DeviceState> for DeviceStateDto {
+    fn from(s: &DeviceState) -> Self {
+        Self {
+            pid: s.pid,
+            name: s.name.clone(),
+            firmware: s.firmware.clone(),
+            serial: s.serial.clone(),
+            last_lighting: s.last_lighting.clone(),
+            last_brightness: s.last_brightness,
+            last_dpi: s.last_dpi,
+            last_poll_rate: s.last_poll_rate,
+            connected: s.connected,
+            last_seen: s.last_seen.clone(),
+        }
+    }
+}
+
+pub struct AppState {
+    pub device_manager: DeviceManager,
+    pub database: DeviceDatabase,
+    pub open_devices: Mutex<HashMap<u16, RazerDevice>>,
+    pub profiles: Mutex<Vec<Profile>>,
+    pub settings: Mutex<Settings>,
+    pub device_states: Mutex<DeviceStore>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub key_remapper: Mutex<Option<razer_kit_core::features::mapping::KeyRemapper>>,
+}
+
+impl AppState {
+    pub fn new() -> Result<Self, RazerError> {
+        let db = DeviceDatabase::load();
+        let device_manager = DeviceManager::with_database(db.clone())?;
+
+        let profiles = load_all_profiles().unwrap_or_else(|e| {
+            log::warn!("load_all_profiles failed: {e}");
+            Vec::new()
+        });
+
+        let settings = Settings::load().unwrap_or_else(|e| {
+            log::warn!("Settings::load failed: {e}");
+            Settings::default()
+        });
+
+        let device_states = DeviceStore::load().unwrap_or_else(|e| {
+            log::warn!("DeviceStore::load failed: {e}");
+            DeviceStore::default()
+        });
+
+        log::info!(
+            "startup: {} profile(s), active_profile_id = {:?}",
+            profiles.len(),
+            settings.active_profile_id,
+        );
+
+        Ok(Self {
+            device_manager,
+            database: db,
+            open_devices: Mutex::new(HashMap::new()),
+            profiles: Mutex::new(profiles),
+            settings: Mutex::new(settings),
+            device_states: Mutex::new(device_states),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            macro_recorder: Mutex::new(None),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            key_remapper: Mutex::new(None),
+        })
+    }
 }
 
 fn to_string_err<T>(r: Result<T, RazerError>) -> Result<T, String> {
     r.map_err(|e| e.to_string())
+}
+
+/// Deactivate the current `KeyRemapper`'s mappings, if any.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn stop_remapper(state: &AppState) {
+    if let Ok(mut slot) = state.key_remapper.lock() {
+        drop(slot.take());
+    }
+}
+
+/// Replace the active `KeyRemapper` with one built from the profile's key
+/// mappings + macros. All remappers share a single grab thread, so this only
+/// swaps the mapping table.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
+    stop_remapper(state);
+
+    let mut mappings = Vec::new();
+    let mut macros = Vec::new();
+    for dp in profile.devices.values() {
+        mappings.extend(dp.key_mappings.clone());
+        macros.extend(dp.macros.clone());
+    }
+
+    if mappings.is_empty() {
+        log::info!("restart_remapper: no mappings in profile — remapper not started");
+        return;
+    }
+
+    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros) {
+        Ok(rem) => {
+            if let Ok(mut slot) = state.key_remapper.lock() {
+                *slot = Some(rem);
+            }
+            log::info!("restart_remapper: started for profile '{}'", profile.id);
+        }
+        Err(e) => log::warn!("restart_remapper: KeyRemapper::start failed: {e}"),
+    }
+}
+
+/// Returns `true` if macOS Accessibility permission has been granted.
+/// Always returns `true` on Linux.
+#[tauri::command]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub fn check_accessibility_permission() -> bool {
+    razer_kit_core::features::mapping::accessibility_granted()
+}
+
+/// Returns `true` unconditionally on platforms where it is not applicable.
+#[tauri::command]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn check_accessibility_permission() -> bool {
+    true
+}
+
+/// Open the macOS Privacy & Security → Accessibility settings pane.
+/// No-op on other platforms.
+#[tauri::command]
+pub fn open_accessibility_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn device_name_for(state: &AppState, pid: u16) -> String {
+    state
+        .database
+        .lookup(pid)
+        .map(|d| d.name.clone())
+        .unwrap_or_else(|| format!("Unknown 0x{pid:04X}"))
+}
+
+pub(crate) fn emit_device_state_changed(app: &AppHandle, state: &AppState, pid: u16) {
+    let store = state.device_states.lock().unwrap();
+    if let Some(ds) = store.get(pid) {
+        let dto = DeviceStateDto::from(ds);
+        drop(store);
+        if let Err(e) = app.emit("device-state-changed", dto) {
+            log::warn!("emit device-state-changed failed: {e}");
+        }
+    }
+}
+
+/// Mutate (creating if needed) the persisted `DeviceState` for `pid`.
+fn update_device_state(
+    state: &AppState,
+    pid: u16,
+    f: impl FnOnce(&mut DeviceState),
+) -> Result<(), String> {
+    let name = device_name_for(state, pid);
+    let mut store = state.device_states.lock().map_err(|e| e.to_string())?;
+    let key = format!("0x{pid:04X}");
+    let entry = store.devices.entry(key).or_insert_with(|| DeviceState {
+        pid,
+        name,
+        firmware: None,
+        serial: None,
+        last_lighting: None,
+        last_brightness: None,
+        last_dpi: None,
+        last_poll_rate: None,
+        connected: true,
+        last_seen: now_iso(),
+    });
+    f(entry);
+    entry.last_seen = now_iso();
+    store.save().map_err(|e| e.to_string())
+}
+
+/// Mutate (enrolling if needed) `pid`'s entry in the active profile and save it.
+fn update_active_profile_device(
+    state: &AppState,
+    pid: u16,
+    f: impl FnOnce(&mut DeviceProfile),
+) -> Result<(), String> {
+    let active_id = state
+        .settings
+        .lock()
+        .map_err(|e| e.to_string())?
+        .active_profile_id;
+    let Some(id) = active_id else {
+        return Ok(());
+    };
+    let mut profiles = state.profiles.lock().map_err(|e| e.to_string())?;
+    if let Some(profile) = profiles.iter_mut().find(|p| p.id == id) {
+        f(profile
+            .devices
+            .entry(pid)
+            .or_insert_with(|| DeviceProfile::default_for(pid)));
+        profile.touch();
+        core_save_profile(profile).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Record a persisted lighting change in the device store and the active profile.
+pub(crate) fn record_lighting(
+    state: &AppState,
+    pid: u16,
+    lighting: LightingEffect,
+) -> Result<(), String> {
+    let stored = update_device_state(state, pid, |ds| ds.last_lighting = Some(lighting.clone()));
+    let profiled = update_active_profile_device(state, pid, |dp| dp.lighting = lighting);
+    stored.and(profiled)
+}
+
+/// Record a persisted brightness change in the device store and the active profile.
+fn record_brightness(state: &AppState, pid: u16, level: u8) -> Result<(), String> {
+    let stored = update_device_state(state, pid, |ds| ds.last_brightness = Some(level));
+    let profiled = update_active_profile_device(state, pid, |dp| dp.brightness = level);
+    stored.and(profiled)
 }
 
 fn device_type_str(t: DeviceType) -> &'static str {
@@ -179,10 +350,9 @@ fn device_type_str(t: DeviceType) -> &'static str {
     }
 }
 
-/// Run a closure with the `RazerDevice` for `pid`, opening & caching it
-/// on first use. The closure is called under the open-devices lock, so
-/// every command is serialized against the device given the protocol's
-/// request/response nature.
+/// Run a closure with the `RazerDevice` for `pid`, opening and caching it on
+/// first use. The closure runs under the open-devices lock, serializing all
+/// commands to a given device
 fn with_device<F, R>(state: &AppState, pid: u16, f: F) -> Result<R, RazerError>
 where
     F: FnOnce(&RazerDevice) -> Result<R, RazerError>,
@@ -196,36 +366,33 @@ where
     let device = guard.get(&pid).expect("just inserted");
     let result = f(device);
     if let Err(RazerError::HidError(_)) | Err(RazerError::DeviceNotFound) = &result {
-        // The handle is probably stale (unplug) — drop it so the next call reopens.
+        // Handle is probably stale (unplug) — drop it so the next call reopens.
         guard.remove(&pid);
     }
     result
 }
 
 fn led_zones_for(state: &AppState, pid: u16) -> Vec<u8> {
-    let desc = state.database.lookup(pid);
-    let (is_mouse, zones_hint): (bool, Vec<String>) = match desc {
-        Some(d) => (d.device_type == DeviceType::Mouse, d.led_zones.clone()),
-        None => (false, Vec::new()),
-    };
-    if !is_mouse {
-        return vec![BACKLIGHT_LED];
+    match state.database.lookup(pid) {
+        Some(d) => led_zones(d.device_type, &d.led_zones),
+        None => led_zones(DeviceType::Keyboard, &[]),
     }
-    if zones_hint.is_empty() {
-        return vec![LOGO_LED, SCROLL_LED];
-    }
-    let mut out = Vec::with_capacity(zones_hint.len());
-    for zone in zones_hint {
-        match zone.to_lowercase().as_str() {
-            "logo" => out.push(LOGO_LED),
-            "scroll" => out.push(SCROLL_LED),
-            _ => {}
+}
+
+/// Open (and cache) every device of `profile` that is connected, then apply
+/// the profile to them. Returns the PIDs that were applied.
+fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u16>, RazerError> {
+    use std::collections::hash_map::Entry;
+
+    let mut open = state.open_devices.lock().unwrap();
+    for &pid in profile.devices.keys() {
+        if let Entry::Vacant(e) = open.entry(pid) {
+            if let Ok(dev) = state.device_manager.open_by_pid(pid) {
+                e.insert(dev);
+            }
         }
     }
-    if out.is_empty() {
-        out.push(LOGO_LED);
-    }
-    out
+    ProfileManager::apply_profile(profile, |pid| open.get(&pid))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -242,7 +409,8 @@ pub(crate) fn apply_effect_internal(
     speed: u8,
     direction: u8,
     color_mode: u8,
-) -> Result<(), RazerError> {
+    persistent: bool,
+) -> Result<LightingEffect, RazerError> {
     let mode = match color_mode {
         2 => ColorMode::Dual,
         3 => ColorMode::Random,
@@ -252,7 +420,7 @@ pub(crate) fn apply_effect_internal(
         2 => WaveDirection::RightToLeft,
         _ => WaveDirection::LeftToRight,
     };
-    let effect = match effect {
+    let lighting = match effect {
         "static" => LightingEffect::Static { r, g, b },
         "breathing" => LightingEffect::Breathing {
             mode,
@@ -290,101 +458,157 @@ pub(crate) fn apply_effect_internal(
 
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
-        LightingEngine::apply_effect_all_zones(device, &effect, &zones)
-    })
+        for &led in &zones {
+            if persistent {
+                LightingEngine::apply_effect(device, &lighting, led)?;
+            } else {
+                LightingEngine::preview_effect(device, &lighting, led)?;
+            }
+        }
+        Ok(())
+    })?;
+    Ok(lighting)
 }
 
 pub fn auto_restore_profile(state: &AppState) {
-    let active_id = state.active_profile.lock().unwrap().clone();
-    let Some(id) = active_id else {
+    let active_id = state.settings.lock().unwrap().active_profile_id;
+    let Some(uuid) = active_id else {
         log::info!("auto-restore: no active profile saved");
         return;
     };
+
     let profile = state
         .profiles
         .lock()
         .unwrap()
         .iter()
-        .find(|p| p.id == id)
+        .find(|p| p.id == uuid)
         .cloned();
+
     let Some(profile) = profile else {
-        log::warn!("auto-restore: active profile '{id}' not found in list");
+        log::warn!("auto-restore: active profile '{}' not found in list", uuid);
         return;
     };
-    let connected = match state.device_manager.scan() {
-        Ok(list) => list,
+
+    match apply_profile_to_devices(state, &profile) {
+        Ok(pids) if pids.is_empty() => {
+            log::info!(
+                "auto-restore: no connected devices matched profile '{}'",
+                uuid
+            );
+        }
+        Ok(pids) => {
+            log::info!(
+                "auto-restore: applied profile '{}' to pids {:?}",
+                uuid,
+                pids
+            );
+        }
         Err(e) => {
-            log::warn!("auto-restore: device scan failed: {e}");
-            return;
-        }
-    };
-    if !connected.iter().any(|d| d.product_id == profile.device_pid) {
-        log::info!(
-            "auto-restore: device 0x{:04X} not connected, skipping",
-            profile.device_pid
-        );
-        return;
-    }
-    if let Some(effect) = profile.effect.as_deref() {
-        if let Err(e) = apply_effect_internal(
-            state,
-            profile.device_pid,
-            effect,
-            profile.r,
-            profile.g,
-            profile.b,
-            profile.r2,
-            profile.g2,
-            profile.b2,
-            profile.speed.max(1),
-            profile.direction,
-            profile.color_mode,
-        ) {
-            log::warn!("auto-restore: apply effect failed: {e}");
+            log::warn!("auto-restore: apply_profile failed: {e}");
         }
     }
-    if profile.brightness > 0 {
-        let zones = led_zones_for(state, profile.device_pid);
-        if let Err(e) = with_device(state, profile.device_pid, |device| {
-            for &led in &zones {
-                LightingEngine::set_brightness(device, led, profile.brightness)?;
-            }
-            Ok(())
-        }) {
-            log::warn!("auto-restore: set brightness failed: {e}");
-        }
-    }
-    log::info!("auto-restore: applied profile '{}' ({})", profile.name, id);
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    restart_remapper(state, &profile);
+}
+
+fn is_wireless_mouse(desc: &razer_kit_core::database::DeviceDescriptor) -> bool {
+    desc.device_type == DeviceType::Mouse
+        && matches!(desc.connection, Connection::Wireless | Connection::Dual)
+}
+
+fn try_read_battery(state: &AppState, pid: u16) -> (Option<u8>, Option<bool>) {
+    // TODO: poll battery on a 60s timer (background polling out of scope for this phase)
+    let level = with_device(state, pid, |device| {
+        use razer_kit_core::protocol::packet::RazerPacket;
+        device.send_packet_retry(&RazerPacket::get_battery_level(), 2)
+    })
+    .ok()
+    .map(|r| r.battery_level());
+
+    let charging = with_device(state, pid, |device| {
+        use razer_kit_core::protocol::packet::RazerPacket;
+        device.send_packet_retry(&RazerPacket::get_charging_status(), 2)
+    })
+    .ok()
+    .map(|r| r.battery_level() != 0);
+
+    (level, charging)
 }
 
 #[tauri::command]
 pub fn get_connected_devices(state: State<'_, AppState>) -> Result<Vec<DeviceInfoDto>, String> {
     let list = to_string_err(state.device_manager.scan())?;
-    let opened = state.open_devices.lock().unwrap();
-    let out = list
+
+    // Collect everything that requires locks upfront, then release before any HID I/O
+    struct DeviceBase {
+        product_id: u16,
+        name: String,
+        device_type: DeviceType,
+        led_zones: Vec<String>,
+        firmware: Option<String>,
+        serial: Option<String>,
+        ds_last_seen: String,
+        needs_battery: bool,
+    }
+
+    let bases: Vec<DeviceBase> = {
+        let opened = state.open_devices.lock().unwrap();
+        let ds_store = state.device_states.lock().unwrap();
+        list.into_iter()
+            .map(|d| {
+                let desc = state.database.lookup(d.product_id);
+                let led_zones = desc.map(|d| d.led_zones.clone()).unwrap_or_default();
+                let (firmware, serial) = opened
+                    .get(&d.product_id)
+                    .map(|dev| {
+                        (
+                            Some(format!("{}.{}", dev.firmware.0, dev.firmware.1)),
+                            Some(dev.serial.clone()),
+                        )
+                    })
+                    .unwrap_or((None, None));
+                let ds_last_seen = ds_store
+                    .get(d.product_id)
+                    .map(|ds| ds.last_seen.clone())
+                    .unwrap_or_else(now_iso);
+                let needs_battery = desc.map(is_wireless_mouse).unwrap_or(false);
+                DeviceBase {
+                    product_id: d.product_id,
+                    name: d.name,
+                    device_type: d.device_type,
+                    led_zones,
+                    firmware,
+                    serial,
+                    ds_last_seen,
+                    needs_battery,
+                }
+            })
+            .collect()
+    }; // locks released here
+
+    let out = bases
         .into_iter()
-        .map(|d| {
-            let led_zones = state
-                .database
-                .lookup(d.product_id)
-                .map(|desc| desc.led_zones.clone())
-                .unwrap_or_default();
-            let (firmware, serial) = opened
-                .get(&d.product_id)
-                .map(|dev| {
-                    (
-                        Some(format!("{}.{}", dev.firmware.0, dev.firmware.1)),
-                        Some(dev.serial.clone()),
-                    )
-                })
-                .unwrap_or((None, None));
+        .map(|b| {
+            let (battery, charging) = if b.needs_battery {
+                try_read_battery(&state, b.product_id)
+            } else {
+                (None, None)
+            };
             DeviceInfoDto {
-                product_id: d.product_id,
-                name: d.name,
-                device_type: device_type_str(d.device_type).to_string(),
-                led_zones,
-                firmware,
-                serial,
+                product_id: b.product_id,
+                name: b.name,
+                device_type: device_type_str(b.device_type).to_string(),
+                led_zones: b.led_zones,
+                firmware: b.firmware,
+                serial: b.serial,
+                battery,
+                charging,
+                // Present in the scan, so connected by definition (the store's
+                // flag can lag behind until the hotplug poller catches up).
+                connected: true,
+                last_seen: b.ds_last_seen,
             }
         })
         .collect();
@@ -407,6 +631,19 @@ pub fn get_device_info(state: State<'_, AppState>, pid: u16) -> Result<DeviceInf
             )
         })
         .unwrap_or((None, None));
+    drop(opened);
+    let (ds_connected, ds_last_seen) = state
+        .device_states
+        .lock()
+        .unwrap()
+        .get(pid)
+        .map(|ds| (ds.connected, ds.last_seen.clone()))
+        .unwrap_or((true, now_iso()));
+    let (battery, charging) = if is_wireless_mouse(desc) {
+        try_read_battery(&state, pid)
+    } else {
+        (None, None)
+    };
     Ok(DeviceInfoDto {
         product_id: pid,
         name: desc.name.clone(),
@@ -414,12 +651,43 @@ pub fn get_device_info(state: State<'_, AppState>, pid: u16) -> Result<DeviceInf
         led_zones: desc.led_zones.clone(),
         firmware,
         serial,
+        battery,
+        charging,
+        connected: ds_connected,
+        last_seen: ds_last_seen,
     })
+}
+
+#[tauri::command]
+pub fn get_battery(state: State<'_, AppState>, pid: u16) -> Result<BatteryDto, String> {
+    let desc = state
+        .database
+        .lookup(pid)
+        .ok_or_else(|| format!("unsupported device 0x{pid:04X}"))?;
+    if !is_wireless_mouse(desc) {
+        return Err(format!("device 0x{pid:04X} does not support battery"));
+    }
+
+    use razer_kit_core::protocol::packet::RazerPacket;
+
+    let level = to_string_err(with_device(&state, pid, |device| {
+        device.send_packet_retry(&RazerPacket::get_battery_level(), 2)
+    }))?
+    .battery_level();
+
+    let charging = to_string_err(with_device(&state, pid, |device| {
+        device.send_packet_retry(&RazerPacket::get_charging_status(), 2)
+    }))?
+    .battery_level()
+        != 0;
+
+    Ok(BatteryDto { level, charging })
 }
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn set_lighting_effect(
+    app: AppHandle,
     state: State<'_, AppState>,
     pid: u16,
     effect: String,
@@ -432,21 +700,46 @@ pub fn set_lighting_effect(
     speed: u8,
     direction: u8,
     color_mode: u8,
+    persistent: Option<bool>,
 ) -> Result<(), String> {
-    to_string_err(apply_effect_internal(
-        &state, pid, &effect, r, g, b, r2, g2, b2, speed, direction, color_mode,
-    ))
+    let persistent = persistent.unwrap_or(true);
+    let lighting = to_string_err(apply_effect_internal(
+        &state, pid, &effect, r, g, b, r2, g2, b2, speed, direction, color_mode, persistent,
+    ))?;
+    // Previews (NOSTORE) are transient: don't record them, write to disk, or
+    // notify the UI (which would re-render mid-drag) on every preview tick.
+    if persistent {
+        record_lighting(&state, pid, lighting)?;
+        emit_device_state_changed(&app, &state, pid);
+    }
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_brightness(state: State<'_, AppState>, pid: u16, level: u8) -> Result<(), String> {
+pub fn set_brightness(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pid: u16,
+    level: u8,
+    persistent: Option<bool>,
+) -> Result<(), String> {
+    let persistent = persistent.unwrap_or(true);
     let zones = led_zones_for(&state, pid);
     to_string_err(with_device(&state, pid, |device| {
         for &led in &zones {
-            LightingEngine::set_brightness(device, led, level)?;
+            if persistent {
+                LightingEngine::set_brightness(device, led, level)?;
+            } else {
+                LightingEngine::preview_brightness(device, led, level)?;
+            }
         }
         Ok(())
-    }))
+    }))?;
+    if persistent {
+        record_brightness(&state, pid, level)?;
+        emit_device_state_changed(&app, &state, pid);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -460,69 +753,183 @@ pub fn get_brightness(state: State<'_, AppState>, pid: u16) -> Result<u8, String
 
 #[tauri::command]
 pub fn get_profiles(state: State<'_, AppState>) -> Vec<ProfileDto> {
-    state.profiles.lock().unwrap().clone()
+    state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(ProfileDto::from)
+        .collect()
 }
 
 #[tauri::command]
 pub fn save_profile(state: State<'_, AppState>, profile: ProfileDto) -> Result<(), String> {
-    persist_profile(&profile)?;
-    let mut list = state.profiles.lock().unwrap();
-    if let Some(existing) = list.iter_mut().find(|p| p.id == profile.id) {
-        *existing = profile;
-    } else {
-        list.push(profile);
+    let core_profile = Profile::try_from(profile)?;
+    to_string_err(core_save_profile(&core_profile))?;
+    {
+        let mut list = state.profiles.lock().unwrap();
+        if let Some(existing) = list.iter_mut().find(|p| p.id == core_profile.id) {
+            *existing = core_profile.clone();
+        } else {
+            list.push(core_profile.clone());
+        }
+    }
+
+    // Edited mappings/macros of the active profile take effect immediately.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        let is_active = state.settings.lock().unwrap().active_profile_id == Some(core_profile.id);
+        if is_active {
+            restart_remapper(&state, &core_profile);
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
 pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(), String> {
+    let uuid =
+        Uuid::parse_str(&profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
+
     let profile = {
         let list = state.profiles.lock().unwrap();
         list.iter()
-            .find(|p| p.id == profile_id)
+            .find(|p| p.id == uuid)
             .cloned()
             .ok_or_else(|| format!("profile not found: {profile_id}"))?
     };
-    if let Some(effect) = profile.effect.as_deref() {
-        to_string_err(apply_effect_internal(
-            &state,
-            profile.device_pid,
-            effect,
-            profile.r,
-            profile.g,
-            profile.b,
-            profile.r2,
-            profile.g2,
-            profile.b2,
-            profile.speed.max(1),
-            profile.direction,
-            profile.color_mode,
-        ))?;
+
+    to_string_err(apply_profile_to_devices(&state, &profile))?;
+
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.active_profile_id = Some(uuid);
+        to_string_err(settings.save())?;
     }
-    if profile.brightness > 0 {
-        let zones = led_zones_for(&state, profile.device_pid);
-        to_string_err(with_device(&state, profile.device_pid, |device| {
-            for &led in &zones {
-                LightingEngine::set_brightness(device, led, profile.brightness)?;
-            }
-            Ok(())
-        }))?;
-    }
-    persist_active_id(&profile_id);
-    *state.active_profile.lock().unwrap() = Some(profile_id);
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    restart_remapper(&state, &profile);
+
     Ok(())
 }
 
 #[tauri::command]
 pub fn delete_profile(state: State<'_, AppState>, profile_id: String) -> Result<(), String> {
-    remove_profile_file(&profile_id);
+    let uuid =
+        Uuid::parse_str(&profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
+
+    to_string_err(core_delete_profile(uuid))?;
+
     let mut list = state.profiles.lock().unwrap();
-    list.retain(|p| p.id != profile_id);
-    let mut active = state.active_profile.lock().unwrap();
-    if active.as_deref() == Some(profile_id.as_str()) {
-        *active = None;
-        clear_active_id();
+    list.retain(|p| p.id != uuid);
+
+    let was_active = {
+        let mut settings = state.settings.lock().unwrap();
+        let was_active = settings.active_profile_id == Some(uuid);
+        if was_active {
+            settings.active_profile_id = None;
+            to_string_err(settings.save())?;
+        }
+        was_active
+    };
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if was_active {
+        stop_remapper(&state);
     }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = was_active;
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> SettingsDto {
+    SettingsDto::from(&*state.settings.lock().unwrap())
+}
+
+#[tauri::command]
+pub fn set_settings(state: State<'_, AppState>, settings: SettingsDto) -> Result<(), String> {
+    let uuid = settings
+        .active_profile_id
+        .as_deref()
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|e| format!("invalid active_profile_id: {e}"))?;
+
+    let mut guard = state.settings.lock().unwrap();
+    guard.active_profile_id = uuid;
+    guard.dont_ask_save_new_device = settings.dont_ask_save_new_device;
+    to_string_err(guard.save())
+}
+
+#[tauri::command]
+pub fn get_device_state(state: State<'_, AppState>, pid: u16) -> Option<DeviceStateDto> {
+    let store = state.device_states.lock().unwrap();
+    store.get(pid).map(DeviceStateDto::from)
+}
+
+#[tauri::command]
+pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> {
+    let store = state.device_states.lock().unwrap();
+    store.devices.values().map(DeviceStateDto::from).collect()
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command]
+pub fn start_macro_recording(state: State<'_, AppState>) -> Result<(), String> {
+    let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
+    // A session left running (e.g. the editor was closed mid-recording) is
+    // discarded instead of blocking every future recording.
+    drop(slot.take());
+    let rec =
+        razer_kit_core::features::macros::MacroRecorder::start().map_err(|e| e.to_string())?;
+    *slot = Some(rec);
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command]
+pub fn stop_macro_recording(
+    state: State<'_, AppState>,
+) -> Result<razer_kit_core::features::macros::Macro, String> {
+    let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
+    let rec = slot.take().ok_or_else(|| "not recording".to_string())?;
+    Ok(rec.stop())
+}
+
+#[tauri::command]
+pub fn play_macro(
+    state: State<'_, AppState>,
+    profile_id: String,
+    pid: u16,
+    macro_id: String,
+) -> Result<(), String> {
+    let profile_uuid = Uuid::parse_str(&profile_id).map_err(|e| e.to_string())?;
+    let macro_uuid = Uuid::parse_str(&macro_id).map_err(|e| e.to_string())?;
+
+    let profiles = state.profiles.lock().map_err(|e| e.to_string())?;
+    let profile = profiles
+        .iter()
+        .find(|p| p.id == profile_uuid)
+        .ok_or_else(|| "profile not found".to_string())?;
+    let dp = profile
+        .devices
+        .get(&pid)
+        .ok_or_else(|| "device not in profile".to_string())?;
+    let m = dp
+        .macros
+        .iter()
+        .find(|m| m.id == macro_uuid)
+        .ok_or_else(|| "macro not found".to_string())?
+        .clone();
+    drop(profiles);
+
+    std::thread::spawn(move || {
+        if let Err(e) = razer_kit_core::features::macros::MacroPlayer::play(&m) {
+            log::error!("play_macro: {e}");
+        }
+    });
     Ok(())
 }

@@ -63,9 +63,11 @@ fn build_tray(app: &AppHandle<Wry>) -> tauri::Result<()> {
         .build()?;
 
     let _ = TrayIconBuilder::with_id("razer-kit-tray")
-        .icon(app.default_window_icon().cloned().unwrap_or_else(|| {
-            tauri::image::Image::new_owned(vec![0u8; 4], 1, 1)
-        }))
+        .icon(
+            app.default_window_icon()
+                .cloned()
+                .unwrap_or_else(|| tauri::image::Image::new_owned(vec![0u8; 4], 1, 1)),
+        )
         .menu(&menu)
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .build(app)?;
@@ -121,15 +123,15 @@ fn apply_quick_effect(app: &AppHandle<Wry>, effect: QuickEffect) {
     };
     for pid in pids {
         let result = match effect {
-            QuickEffect::Static => {
-                commands::apply_effect_internal(&state, pid, "static", 0, 0xFF, 0, 0, 0, 0, 0, 0, 1)
-            }
-            QuickEffect::Wave => {
-                commands::apply_effect_internal(&state, pid, "wave", 0, 0, 0, 0, 0, 0, 2, 1, 0)
-            }
-            QuickEffect::Spectrum => {
-                commands::apply_effect_internal(&state, pid, "spectrum", 0, 0, 0, 0, 0, 0, 0, 0, 0)
-            }
+            QuickEffect::Static => commands::apply_effect_internal(
+                &state, pid, "static", 0, 0xFF, 0, 0, 0, 0, 0, 0, 1, true,
+            ),
+            QuickEffect::Wave => commands::apply_effect_internal(
+                &state, pid, "wave", 0, 0, 0, 0, 0, 0, 2, 1, 0, true,
+            ),
+            QuickEffect::Spectrum => commands::apply_effect_internal(
+                &state, pid, "spectrum", 0, 0, 0, 0, 0, 0, 0, 0, 0, true,
+            ),
             QuickEffect::Breathing => commands::apply_effect_internal(
                 &state,
                 pid,
@@ -143,13 +145,21 @@ fn apply_quick_effect(app: &AppHandle<Wry>, effect: QuickEffect) {
                 0,
                 0,
                 1,
+                true,
             ),
-            QuickEffect::Off => {
-                commands::apply_effect_internal(&state, pid, "none", 0, 0, 0, 0, 0, 0, 0, 0, 0)
-            }
+            QuickEffect::Off => commands::apply_effect_internal(
+                &state, pid, "none", 0, 0, 0, 0, 0, 0, 0, 0, 0, true,
+            ),
         };
-        if let Err(e) = result {
-            log::warn!("tray quick effect on 0x{pid:04X} failed: {e}");
+        match result {
+            Ok(lighting) => {
+                if let Err(e) = commands::record_lighting(&state, pid, lighting) {
+                    log::warn!("tray: recording lighting state failed: {e}");
+                }
+            }
+            Err(e) => {
+                log::warn!("tray quick effect on 0x{pid:04X} failed: {e}");
+            }
         }
     }
     // Notify the webview so the lighting panel reflects the tray change.

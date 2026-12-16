@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod tray;
+pub mod util;
 
 pub use razer_kit_core as core;
 
@@ -10,6 +11,7 @@ use tauri::{Emitter, Manager};
 
 use commands::AppState;
 use razer_kit_core::hid::DeviceEvent;
+use razer_kit_core::storage::devices::DeviceState;
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -52,6 +54,18 @@ pub fn run() {
             commands::save_profile,
             commands::apply_profile,
             commands::delete_profile,
+            commands::get_settings,
+            commands::set_settings,
+            commands::get_device_state,
+            commands::get_all_device_states,
+            commands::get_battery,
+            commands::play_macro,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            commands::start_macro_recording,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            commands::stop_macro_recording,
+            commands::check_accessibility_permission,
+            commands::open_accessibility_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running razer-kit");
@@ -60,28 +74,104 @@ pub fn run() {
 /// Start the background hotplug poller. `DeviceManager::start_polling`
 /// spawns its own thread, events are re-broadcast to the webview on the
 /// `device-event` channel so the frontend can update its device list
-/// without polling itself
+/// without polling itself.
+///
+/// On connect the device state is upserted in the `DeviceStore` (preserving
+/// existing `last_*` fields) and persisted to disk.
+/// On disconnect the `connected` flag is set to false and persisted.
+/// Both events also emit a `device-state-changed` event carrying the updated
+/// `DeviceStateDto` so the frontend can react without polling.
 fn spawn_hotplug(handle: &tauri::AppHandle) {
-    let app_for_emit = handle.clone();
+    let app_for_event = handle.clone();
+    let app_for_state = handle.clone();
     let state = handle.state::<AppState>();
     let guard = state
         .device_manager
         .start_polling(Duration::from_secs(3), move |event| {
-            let payload = match event {
+            // ── 1. Emit the legacy device-event (existing frontend contract) ──
+            let payload = match &event {
                 DeviceEvent::Connected(info) => DeviceEventPayload::Connected {
                     product_id: info.product_id,
-                    name: info.name,
+                    name: info.name.clone(),
                     device_type: match info.device_type {
                         razer_kit_core::database::DeviceType::Keyboard => "keyboard".into(),
                         razer_kit_core::database::DeviceType::Mouse => "mouse".into(),
                     },
                 },
                 DeviceEvent::Disconnected(pid) => {
-                    DeviceEventPayload::Disconnected { product_id: pid }
+                    DeviceEventPayload::Disconnected { product_id: *pid }
                 }
             };
-            if let Err(e) = app_for_emit.emit("device-event", payload) {
+            if let Err(e) = app_for_event.emit("device-event", payload) {
                 log::warn!("failed to emit device-event: {e}");
+            }
+
+            // ── 2. Persist device state + emit device-state-changed ──────────
+            let app_state = app_for_state.state::<AppState>();
+            match event {
+                DeviceEvent::Connected(info) => {
+                    let pid = info.product_id;
+                    // Open the device to read firmware + serial (best-effort).
+                    let (fw_str, serial_str) = match app_state.device_manager.open_by_pid(pid) {
+                        Ok(dev) => {
+                            // Cache the open handle so subsequent commands are fast.
+                            let mut open = app_state.open_devices.lock().unwrap();
+                            let fw = format!("{}.{}", dev.firmware.0, dev.firmware.1);
+                            let sn = dev.serial.clone();
+                            open.insert(pid, dev);
+                            (Some(fw), Some(sn))
+                        }
+                        Err(e) => {
+                            log::warn!("hotplug: could not open 0x{pid:04X}: {e}");
+                            (None, None)
+                        }
+                    };
+
+                    let mut store = app_state.device_states.lock().unwrap();
+                    // Preserve existing last_* fields if the device was already known.
+                    let prev = store.get(pid).cloned();
+                    let new_state = DeviceState {
+                        pid,
+                        name: info.name.clone(),
+                        firmware: fw_str.or(prev.as_ref().and_then(|p| p.firmware.clone())),
+                        serial: serial_str.or(prev.as_ref().and_then(|p| p.serial.clone())),
+                        last_lighting: prev.as_ref().and_then(|p| p.last_lighting.clone()),
+                        last_brightness: prev.as_ref().and_then(|p| p.last_brightness),
+                        last_dpi: prev.as_ref().and_then(|p| p.last_dpi),
+                        last_poll_rate: prev.as_ref().and_then(|p| p.last_poll_rate),
+                        connected: true,
+                        last_seen: util::now_iso(),
+                    };
+                    store.upsert(new_state);
+                    if let Err(e) = store.save() {
+                        log::warn!("hotplug: DeviceStore::save failed: {e}");
+                    }
+                    // Emit device-state-changed.
+                    if let Some(ds) = store.get(pid) {
+                        let dto = commands::DeviceStateDto::from(ds);
+                        drop(store);
+                        if let Err(e) = app_for_state.emit("device-state-changed", dto) {
+                            log::warn!("hotplug: emit device-state-changed failed: {e}");
+                        }
+                    }
+                }
+                DeviceEvent::Disconnected(pid) => {
+                    // Remove the cached open handle so the next open attempt reopens fresh.
+                    app_state.open_devices.lock().unwrap().remove(&pid);
+
+                    let mut store = app_state.device_states.lock().unwrap();
+                    store.set_connected(pid, false, util::now_iso());
+                    if let Err(e) = store.save() {
+                        log::warn!("hotplug: DeviceStore::save failed: {e}");
+                    }
+                    if let Some(ds) = store.get(pid) {
+                        let dto = commands::DeviceStateDto::from(ds);
+                        drop(store);
+                        if let Err(e) = app_for_state.emit("device-state-changed", dto) {
+                            log::warn!("hotplug: emit device-state-changed failed: {e}");
+                        }
+                    }
+                }
             }
         });
     // Keep the poller running for the lifetime of the app
