@@ -283,10 +283,10 @@ impl LightingEngine {
         Ok(())
     }
 
-    /// Polled: kept out of the HID log and without retry.
+    /// Polled: no retry, the next read makes up for a failed one.
     pub fn get_brightness(device: &RazerDevice, led: u8) -> Result<u8, RazerError> {
         let packet = RazerPacket::ext_get_brightness(VARSTORE, led);
-        let response = device.send_packet_unlogged(&packet)?;
+        let response = device.stream_packet(&packet)?;
         Ok(response.brightness())
     }
 }

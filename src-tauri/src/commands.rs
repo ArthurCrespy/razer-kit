@@ -8,7 +8,7 @@ use uuid::Uuid;
 use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
 use razer_kit_core::features::lighting::{led_zones, LightingEffect, LightingEngine};
-use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
+use razer_kit_core::hid::packet_log::{Channel, HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::links::Link;
 use razer_kit_core::profile::transfer::{
@@ -967,8 +967,8 @@ pub fn update_settings(
 }
 
 #[tauri::command]
-pub fn get_hid_log() -> Vec<HidLogEntry> {
-    HID_LOG.entries()
+pub fn get_hid_log(channel: Channel) -> Vec<HidLogEntry> {
+    HID_LOG.entries(channel)
 }
 
 #[derive(Debug, Clone, Serialize)]

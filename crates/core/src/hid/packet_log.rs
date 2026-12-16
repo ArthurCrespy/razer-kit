@@ -3,10 +3,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-/// Maximum number of entries kept; the oldest one is dropped first.
-pub const HID_LOG_CAPACITY: usize = 200;
+/// Maximum number of entries kept per channel; the oldest one is dropped first.
+pub const HID_LOG_CAPACITY: usize = 1000;
+
+/// Every packet is logged, in one of two lists so that the continuous traffic
+/// does not push the commands out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Channel {
+    /// Packets sent for one action: effects, brightness, device information.
+    Commands,
+    /// Packets sent all the time: animation frames and brightness reads.
+    Stream,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,21 +39,24 @@ pub struct HidLogEntry {
 /// Bounded packet log, disabled by default. Disabling clears it.
 pub struct HidLog {
     enabled: AtomicBool,
-    entries: Mutex<VecDeque<HidLogEntry>>,
+    commands: Mutex<VecDeque<HidLogEntry>>,
+    stream: Mutex<VecDeque<HidLogEntry>>,
 }
 
 impl HidLog {
     pub const fn new() -> Self {
         Self {
             enabled: AtomicBool::new(false),
-            entries: Mutex::new(VecDeque::new()),
+            commands: Mutex::new(VecDeque::new()),
+            stream: Mutex::new(VecDeque::new()),
         }
     }
 
     pub fn set_enabled(&self, enabled: bool) {
         self.enabled.store(enabled, Ordering::SeqCst);
         if !enabled {
-            self.lock().clear();
+            self.lock(Channel::Commands).clear();
+            self.lock(Channel::Stream).clear();
         }
     }
 
@@ -51,7 +65,7 @@ impl HidLog {
     }
 
     /// Record a packet; does nothing while the log is disabled.
-    pub fn record(&self, direction: Direction, pid: u16, bytes: &[u8]) {
+    pub fn record(&self, channel: Channel, direction: Direction, pid: u16, bytes: &[u8]) {
         if !self.is_enabled() {
             return;
         }
@@ -64,7 +78,7 @@ impl HidLog {
             .map(|b| format!("{b:02X}"))
             .collect::<Vec<_>>()
             .join(" ");
-        let mut entries = self.lock();
+        let mut entries = self.lock(channel);
         if entries.len() == HID_LOG_CAPACITY {
             entries.pop_front();
         }
@@ -76,13 +90,17 @@ impl HidLog {
         });
     }
 
-    /// Entries, oldest first.
-    pub fn entries(&self) -> Vec<HidLogEntry> {
-        self.lock().iter().cloned().collect()
+    /// Entries of a channel, oldest first.
+    pub fn entries(&self, channel: Channel) -> Vec<HidLogEntry> {
+        self.lock(channel).iter().cloned().collect()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<HidLogEntry>> {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self, channel: Channel) -> std::sync::MutexGuard<'_, VecDeque<HidLogEntry>> {
+        let entries = match channel {
+            Channel::Commands => &self.commands,
+            Channel::Stream => &self.stream,
+        };
+        entries.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -92,7 +110,7 @@ impl Default for HidLog {
     }
 }
 
-/// Log fed by every [`RazerDevice::send_packet`](super::RazerDevice::send_packet).
+/// Log fed by every packet a [`RazerDevice`](super::RazerDevice) exchanges.
 pub static HID_LOG: HidLog = HidLog::new();
 
 #[cfg(test)]
@@ -103,17 +121,17 @@ mod tests {
     fn disabled_by_default_and_records_nothing() {
         let log = HidLog::new();
         assert!(!log.is_enabled());
-        log.record(Direction::Tx, 0x0257, &[1, 2, 3]);
-        assert!(log.entries().is_empty());
+        log.record(Channel::Commands, Direction::Tx, 0x0257, &[1, 2, 3]);
+        assert!(log.entries(Channel::Commands).is_empty());
     }
 
     #[test]
     fn records_when_enabled_oldest_first() {
         let log = HidLog::new();
         log.set_enabled(true);
-        log.record(Direction::Tx, 0x0257, &[0x0F, 0xA0]);
-        log.record(Direction::Rx, 0x0257, &[0x02]);
-        let entries = log.entries();
+        log.record(Channel::Commands, Direction::Tx, 0x0257, &[0x0F, 0xA0]);
+        log.record(Channel::Commands, Direction::Rx, 0x0257, &[0x02]);
+        let entries = log.entries(Channel::Commands);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].direction, Direction::Tx);
         assert_eq!(entries[0].hex, "0F A0");
@@ -123,28 +141,42 @@ mod tests {
     }
 
     #[test]
-    fn keeps_only_the_last_200_entries() {
+    fn keeps_only_the_last_entries() {
         let log = HidLog::new();
         log.set_enabled(true);
         for i in 0..HID_LOG_CAPACITY + 5 {
-            log.record(Direction::Tx, 1, &[(i % 256) as u8]);
+            log.record(Channel::Commands, Direction::Tx, 1, &[(i % 256) as u8]);
         }
-        let entries = log.entries();
+        let entries = log.entries(Channel::Commands);
         assert_eq!(entries.len(), HID_LOG_CAPACITY);
         assert_eq!(entries[0].hex, "05", "5 oldest entries were dropped");
+    }
+
+    #[test]
+    fn the_stream_does_not_push_the_commands_out() {
+        let log = HidLog::new();
+        log.set_enabled(true);
+        log.record(Channel::Commands, Direction::Tx, 1, &[0xAA]);
+        for _ in 0..HID_LOG_CAPACITY + 5 {
+            log.record(Channel::Stream, Direction::Tx, 1, &[0xBB]);
+        }
+        assert_eq!(log.entries(Channel::Commands).len(), 1);
+        assert_eq!(log.entries(Channel::Stream).len(), HID_LOG_CAPACITY);
+        log.set_enabled(false);
+        assert!(log.entries(Channel::Stream).is_empty());
     }
 
     #[test]
     fn disabling_clears_and_stops_recording() {
         let log = HidLog::new();
         log.set_enabled(true);
-        log.record(Direction::Tx, 1, &[1]);
+        log.record(Channel::Commands, Direction::Tx, 1, &[1]);
         log.set_enabled(false);
-        assert!(log.entries().is_empty());
-        log.record(Direction::Tx, 1, &[1]);
-        assert!(log.entries().is_empty());
+        assert!(log.entries(Channel::Commands).is_empty());
+        log.record(Channel::Commands, Direction::Tx, 1, &[1]);
+        assert!(log.entries(Channel::Commands).is_empty());
         log.set_enabled(true);
-        assert!(log.entries().is_empty());
+        assert!(log.entries(Channel::Commands).is_empty());
     }
 
     #[test]

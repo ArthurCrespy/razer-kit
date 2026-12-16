@@ -108,11 +108,10 @@ impl KeyboardFrame {
         Ok(())
     }
 
-    /// Send one frame of an animation: no retry, the next frame replaces it,
-    /// and no entry in the HID log.
+    /// Send one frame of an animation: no retry, the next frame replaces it.
     pub fn stream(&self, device: &RazerDevice) -> Result<(), RazerError> {
         for packet in self.device_packets(device) {
-            device.send_packet_unlogged(&packet)?;
+            device.stream_packet(&packet)?;
             thread::sleep(Duration::from_millis(1));
         }
         Ok(())
