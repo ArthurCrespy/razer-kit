@@ -1,7 +1,7 @@
 import { createColorPicker } from "../components/color-picker.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
 import {
-  editorActions, pageHeaderHtml, profilePickerHtml, saveButtonHtml, syncSaveButton,
+  draftButtonsHtml, editorActions, pageHeaderHtml, profilePickerHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { openPopover } from "../components/popover.js";
 import { icon } from "../icons.js";
@@ -52,7 +52,7 @@ export function mountLighting(root) {
     editing = true;
     editLighting(controlsToLighting(controls));
     editing = false;
-    syncSaveButton(root);
+    syncDraftButtons(root);
   }
 
   // ─── Markup ────────────────────────────────────────────────────────────────
@@ -162,7 +162,7 @@ export function mountLighting(root) {
   function render() {
     const keyboard = isKeyboard(currentPid());
     setHtml(root, `
-      ${pageHeaderHtml("Lighting", profilePickerHtml() + saveButtonHtml())}
+      ${pageHeaderHtml("Lighting", draftButtonsHtml() + profilePickerHtml())}
       ${keyboard ? `<section class="rk-card app-hero" aria-label="Live preview" data-preview>${previewHtml()}</section>` : ""}
       <div class="app-lighting-cards">
         <section class="rk-card app-card-tight">
@@ -252,7 +252,7 @@ export function mountLighting(root) {
       root.querySelector("[data-brightness]").textContent = `${value}%`;
       const deck = root.querySelector(".rk-deck");
       if (deck) deck.style.cssText = deckStyle();
-      syncSaveButton(root);
+      syncDraftButtons(root);
     } else if (event.target.dataset.input === "speed") {
       commit({ speed: sliderToSpeed(value, effect().speeds) });
       root.querySelector("[data-speed]").textContent = value;

@@ -1,6 +1,6 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
-import { editorActions, noProfileHtml, pageHeaderHtml, saveButtonHtml, syncSaveButton } from "../components/page-header.js";
+import { draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons } from "../components/page-header.js";
 import { icon } from "../icons.js";
 import { currentProfile, draft } from "../session.js";
 import { state } from "../state.js";
@@ -121,7 +121,7 @@ export function mountMacros(root) {
     const macro = current();
     const enrolled = currentProfile() != null;
     const create = `<button type="button" class="rk-btn" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}New macro</button>`;
-    const header = pageHeaderHtml("Macros", (enrolled ? create : "") + saveButtonHtml());
+    const header = pageHeaderHtml("Macros", (enrolled ? create : "") + draftButtonsHtml());
     if (!enrolled) {
       setHtml(root, header + noProfileHtml("Macros are saved in a profile. Create one to record keys."));
     } else if (!macro) {
@@ -240,7 +240,7 @@ export function mountMacros(root) {
     updateMacro({ name: event.target.value });
     typing = false;
     root.querySelector(`[data-name="${CSS.escape(selectedId)}"]`).textContent = event.target.value;
-    syncSaveButton(root);
+    syncDraftButtons(root);
   });
 
   root.addEventListener("change", (event) => {

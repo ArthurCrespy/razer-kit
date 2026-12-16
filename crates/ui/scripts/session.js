@@ -104,7 +104,8 @@ export function editBrightness(brightness) {
   if (isLive()) previewBrightness(currentPid(), brightness);
 }
 
-function discardDraft() {
+/** Go back to the stored profile, on the hardware too when it shows the edits. */
+export function discardDraft() {
   const live = isLive();
   reloadDraft();
   const stored = draft.get();
