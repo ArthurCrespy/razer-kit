@@ -470,23 +470,32 @@ pub fn launch_command(path: &str, macos: bool) -> std::process::Command {
     }
 }
 
-/// Returns `true` when the original event should be suppressed (swallowed)
+/// Returns `true` when the original key event must be swallowed once the
+/// action has run: every mapped action replaces the source key.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn execute_action(action: &KeyAction) -> bool {
+fn suppresses_source(action: &KeyAction) -> bool {
+    match action {
+        KeyAction::Disable
+        | KeyAction::Keystroke(_)
+        | KeyAction::Shortcut(_)
+        | KeyAction::LaunchApp(_)
+        | KeyAction::RunMacro(_) => true,
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn execute_action(action: &KeyAction) {
     use std::process::Stdio;
 
     match action {
-        KeyAction::Disable => true,
-        KeyAction::Keystroke(code) => {
-            match parse_keycode(&code.0) {
-                Some(key) => simulate_key(key),
-                None => log::warn!(
-                    "KeyRemapper: unknown target keycode {:?}, dropping action",
-                    code.0
-                ),
-            }
-            true
-        }
+        KeyAction::Disable => {}
+        KeyAction::Keystroke(code) => match parse_keycode(&code.0) {
+            Some(key) => simulate_key(key),
+            None => log::warn!(
+                "KeyRemapper: unknown target keycode {:?}, dropping action",
+                code.0
+            ),
+        },
         KeyAction::Shortcut(codes) => {
             let keys: Vec<rdev::Key> = codes
                 .iter()
@@ -514,7 +523,6 @@ fn execute_action(action: &KeyAction) -> bool {
                 }
                 thread::sleep(Duration::from_micros(20));
             }
-            true
         }
         KeyAction::LaunchApp(path) => {
             log::info!("KeyRemapper: launching {:?}", path);
@@ -526,10 +534,9 @@ fn execute_action(action: &KeyAction) -> bool {
                 Ok(_) => {}
                 Err(e) => log::error!("KeyRemapper: failed to launch {:?}: {}", path, e),
             }
-            false
         }
         // RunMacro needs the macro list and is dispatched by `on_grab_event`.
-        KeyAction::RunMacro(_) => false,
+        KeyAction::RunMacro(_) => {}
     }
 }
 
@@ -599,7 +606,8 @@ fn on_grab_event(event: rdev::Event) -> Option<rdev::Event> {
         return None; // swallow the source key
     }
 
-    if execute_action(action) {
+    execute_action(action);
+    if suppresses_source(action) {
         None
     } else {
         Some(event)
@@ -876,6 +884,22 @@ mod tests {
             let json = serde_json::to_string(action).unwrap();
             let back: KeyAction = serde_json::from_str(&json).unwrap();
             assert_eq!(action, &back);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn every_action_suppresses_the_source_key() {
+        let id = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
+        let actions = [
+            KeyAction::Disable,
+            KeyAction::Keystroke(KeyCode("F5".to_string())),
+            KeyAction::Shortcut(vec![KeyCode("KeyC".to_string())]),
+            KeyAction::LaunchApp("/usr/bin/true".to_string()),
+            KeyAction::RunMacro(id),
+        ];
+        for action in &actions {
+            assert!(suppresses_source(action), "{action:?} must swallow the key");
         }
     }
 
