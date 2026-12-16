@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, mock, test } from "node:test";
+import { beforeEach, test } from "node:test";
 
 import { draftButtonsHtml, editorActions } from "../scripts/components/page-header.js";
-import { draft, editBrightness, editLighting, reloadDraft } from "../scripts/session.js";
+import { draft, editBrightness, editLighting, reloadDraft, saveToDevice } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 
 const PID = 1;
@@ -11,10 +11,12 @@ const stored = { pid: PID, brightness: 200, lighting: { type: "wave" }, key_mapp
 const isDisabled = (action) =>
   new RegExp(`data-action="${action}"[^>]* disabled>`).test(draftButtonsHtml());
 
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
 let sent;
 
-beforeEach(() => {
-  mock.timers.enable({ apis: ["setTimeout"] });
+beforeEach(async () => {
+  await settle();
   sent = [];
   globalThis.window = { __TAURI__: { core: { invoke: async (cmd, args) => { sent.push([cmd, args]); } } } };
   state.set("connectedDevices", [{ product_id: PID }]);
@@ -23,11 +25,6 @@ beforeEach(() => {
   state.set("activeProfileId", "a");
   state.set("editingProfileId", null);
   reloadDraft();
-});
-
-afterEach(() => {
-  reloadDraft();
-  mock.timers.reset();
 });
 
 test("Discard comes before Save and is only enabled with unsaved edits", () => {
@@ -40,14 +37,14 @@ test("Discard comes before Save and is only enabled with unsaved edits", () => {
   assert.equal(isDisabled("discard"), true);
 });
 
-test("Discard restores the stored profile on the keyboard", () => {
+test("Discard restores the stored profile on the keyboard", async () => {
   editLighting({ type: "none" });
   editBrightness(10);
-  mock.timers.tick(50);
+  await settle();
   assert.equal(sent.length, 2);
   sent.length = 0;
   editorActions.discard();
-  mock.timers.tick(50);
+  await settle();
   assert.deepEqual(draft.get(), stored);
   assert.deepEqual(sent, [
     ["set_lighting", { pid: PID, lighting: stored.lighting, persistent: false }],
@@ -55,12 +52,27 @@ test("Discard restores the stored profile on the keyboard", () => {
   ]);
 });
 
-test("Discard leaves the keyboard alone when the edited profile is not active", () => {
+test("Discard leaves the keyboard alone when the edited profile is not active", async () => {
   state.set("editingProfileId", "b");
   reloadDraft();
   editBrightness(10);
   editorActions.discard();
-  mock.timers.tick(50);
+  await settle();
   assert.deepEqual(draft.get(), stored);
   assert.deepEqual(sent, []);
+});
+
+test("edits reach the keyboard during the gesture, the last one included", async () => {
+  for (const level of [10, 20, 30, 40]) editBrightness(level);
+  assert.deepEqual(sent.map(([, args]) => args.level), [10]);
+  await settle();
+  assert.deepEqual(sent.map(([, args]) => args.level), [10, 40]);
+});
+
+test("saving waits for the preview being sent and drops the waiting one", async () => {
+  editBrightness(10);
+  editBrightness(20);
+  await saveToDevice();
+  assert.deepEqual(sent.map(([cmd]) => cmd), ["set_brightness", "save_profile", "get_profiles", "apply_profile"]);
+  assert.equal(sent[1][1].profile.devices[PID].brightness, 20);
 });
