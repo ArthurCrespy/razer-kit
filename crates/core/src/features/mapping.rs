@@ -456,10 +456,24 @@ fn simulate_key(key: rdev::Key) {
     }
 }
 
+/// Command that launches `path`. A macOS `.app` bundle is a directory, so it
+/// is opened through `open`; anything else is executed as is.
+pub fn launch_command(path: &str, macos: bool) -> std::process::Command {
+    use std::process::Command;
+
+    if macos && path.trim_end_matches('/').to_lowercase().ends_with(".app") {
+        let mut cmd = Command::new("open");
+        cmd.arg(path);
+        cmd
+    } else {
+        Command::new(path)
+    }
+}
+
 /// Returns `true` when the original event should be suppressed (swallowed)
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn execute_action(action: &KeyAction) -> bool {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     match action {
         KeyAction::Disable => true,
@@ -504,7 +518,7 @@ fn execute_action(action: &KeyAction) -> bool {
         }
         KeyAction::LaunchApp(path) => {
             log::info!("KeyRemapper: launching {:?}", path);
-            match Command::new(path)
+            match launch_command(path, cfg!(target_os = "macos"))
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
@@ -744,6 +758,40 @@ mod tests {
         let json = r#"{"source":"KeyA","action":"disable"}"#;
         let mapping: KeyMapping = serde_json::from_str(json).unwrap();
         assert_eq!(mapping.layer, Layer::Standard);
+    }
+
+    fn command_line(path: &str, macos: bool) -> (String, Vec<String>) {
+        let cmd = launch_command(path, macos);
+        (
+            cmd.get_program().to_string_lossy().into_owned(),
+            cmd.get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn launch_app_bundle_on_macos_uses_open() {
+        assert_eq!(
+            command_line("/Applications/Safari.app", true),
+            (
+                "open".to_string(),
+                vec!["/Applications/Safari.app".to_string()]
+            )
+        );
+        assert_eq!(command_line("/Applications/Safari.app/", true).0, "open");
+    }
+
+    #[test]
+    fn launch_other_paths_are_unchanged() {
+        assert_eq!(
+            command_line("/Applications/Safari.app", false),
+            ("/Applications/Safari.app".to_string(), Vec::new())
+        );
+        assert_eq!(
+            command_line("/usr/bin/firefox", true),
+            ("/usr/bin/firefox".to_string(), Vec::new())
+        );
     }
 
     fn layered() -> LayeredMap<u8, &'static str> {
