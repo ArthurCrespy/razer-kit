@@ -135,33 +135,36 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                         }
                     };
 
-                    let mut store = app_state.device_states.lock().unwrap();
-                    // Preserve existing last_* fields if the device was already known.
-                    let prev = store.get(pid).cloned();
-                    let new_state = DeviceState {
-                        pid,
-                        name: info.name.clone(),
-                        firmware: fw_str.or(prev.as_ref().and_then(|p| p.firmware.clone())),
-                        serial: serial_str.or(prev.as_ref().and_then(|p| p.serial.clone())),
-                        last_lighting: prev.as_ref().and_then(|p| p.last_lighting.clone()),
-                        last_brightness: prev.as_ref().and_then(|p| p.last_brightness),
-                        last_dpi: prev.as_ref().and_then(|p| p.last_dpi),
-                        last_poll_rate: prev.as_ref().and_then(|p| p.last_poll_rate),
-                        connected: true,
-                        last_seen: util::now_iso(),
-                    };
-                    store.upsert(new_state);
-                    if let Err(e) = store.save() {
-                        log::warn!("hotplug: DeviceStore::save failed: {e}");
-                    }
-                    // Emit device-state-changed.
-                    if let Some(ds) = store.get(pid) {
-                        let dto = commands::DeviceStateDto::from(ds);
-                        drop(store);
-                        if let Err(e) = app_for_state.emit("device-state-changed", dto) {
-                            log::warn!("hotplug: emit device-state-changed failed: {e}");
+                    {
+                        let mut store = app_state.device_states.lock().unwrap();
+                        // Preserve existing last_* fields if the device was already known.
+                        let prev = store.get(pid).cloned();
+                        let new_state = DeviceState {
+                            pid,
+                            name: info.name.clone(),
+                            firmware: fw_str.or(prev.as_ref().and_then(|p| p.firmware.clone())),
+                            serial: serial_str.or(prev.as_ref().and_then(|p| p.serial.clone())),
+                            last_lighting: prev.as_ref().and_then(|p| p.last_lighting.clone()),
+                            last_brightness: prev.as_ref().and_then(|p| p.last_brightness),
+                            last_dpi: prev.as_ref().and_then(|p| p.last_dpi),
+                            last_poll_rate: prev.as_ref().and_then(|p| p.last_poll_rate),
+                            connected: true,
+                            last_seen: util::now_iso(),
+                        };
+                        store.upsert(new_state);
+                        if let Err(e) = store.save() {
+                            log::warn!("hotplug: DeviceStore::save failed: {e}");
+                        }
+                        // Emit device-state-changed.
+                        if let Some(ds) = store.get(pid) {
+                            let dto = commands::DeviceStateDto::from(ds);
+                            drop(store);
+                            if let Err(e) = app_for_state.emit("device-state-changed", dto) {
+                                log::warn!("hotplug: emit device-state-changed failed: {e}");
+                            }
                         }
                     }
+                    commands::apply_on_connect(&app_state, pid);
                 }
                 DeviceEvent::Disconnected(pid) => {
                     // Remove the cached open handle so the next open attempt reopens fresh.

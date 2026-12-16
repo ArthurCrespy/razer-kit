@@ -13,8 +13,8 @@ use razer_kit_core::features::lighting::{
 use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::profile::{
-    delete_profile as core_delete_profile, load_all_profiles, save_profile as core_save_profile,
-    DeviceProfile, Profile, ProfileManager,
+    delete_profile as core_delete_profile, load_all_profiles, profile_to_apply_on_connect,
+    save_profile as core_save_profile, DeviceProfile, Profile, ProfileManager,
 };
 use razer_kit_core::protocol::command::BACKLIGHT_LED;
 use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
@@ -527,6 +527,37 @@ pub fn auto_restore_profile(state: &AppState) {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     restart_remapper(state, &profile);
+}
+
+/// Apply the active profile's settings to a device that just connected, when
+/// `apply_on_connect` is on and the profile contains it. Each lock is taken
+/// and released on its own; only `open_devices` is held during HID I/O.
+pub(crate) fn apply_on_connect(state: &AppState, pid: u16) {
+    let (enabled, active_id) = {
+        let settings = state.settings.lock().unwrap();
+        (settings.apply_on_connect, settings.active_profile_id)
+    };
+    let active = active_id.and_then(|id| {
+        state
+            .profiles
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+    });
+    let Some(dp) = profile_to_apply_on_connect(enabled, active.as_ref(), pid) else {
+        return;
+    };
+
+    let open = state.open_devices.lock().unwrap();
+    let Some(device) = open.get(&pid) else {
+        return;
+    };
+    match ProfileManager::apply_device_profile(device, dp) {
+        Ok(()) => log::info!("apply-on-connect: applied active profile to 0x{pid:04X}"),
+        Err(e) => log::warn!("apply-on-connect: 0x{pid:04X} failed: {e}"),
+    }
 }
 
 fn is_wireless_mouse(desc: &razer_kit_core::database::DeviceDescriptor) -> bool {
