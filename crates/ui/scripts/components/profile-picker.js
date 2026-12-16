@@ -16,7 +16,12 @@ export function profilePickerHtml() {
   `;
 }
 
+/** Without any profile there is nothing to pick: go where one can be created. */
 export function openProfileMenu(button) {
+  if (!state.get("profiles").length) {
+    state.set("currentView", "profiles");
+    return;
+  }
   const activeId = state.get("activeProfileId");
   const menu = document.createElement("div");
   menu.className = "app-menu";
@@ -27,16 +32,13 @@ export function openProfileMenu(button) {
       <span class="app-grow">${esc(p.name)}</span>
       ${p.id === activeId ? icon("check", 16) : ""}
     </button>
-  `).join("") + `
-    <button type="button" class="rk-list-row app-menu-manage" role="menuitem">Manage profiles</button>
-  `;
-  const close = openPopover(button, menu);
+  `).join("");
+  const close = openPopover(button, menu, { className: "app-popover-menu" });
   menu.addEventListener("click", (event) => {
     const item = event.target.closest("button");
     if (!item) return;
     close();
-    if (item.dataset.profile) applyProfile(item.dataset.profile);
-    else state.set("currentView", "profiles");
+    applyProfile(item.dataset.profile);
   });
   menu.addEventListener("keydown", (event) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];

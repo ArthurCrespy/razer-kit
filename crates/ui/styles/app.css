@@ -166,8 +166,8 @@ b { font-weight: 600; }
 .rk-dialog strong { color: var(--ink); }
 .app-checkbox { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
 .app-popover { position: fixed; z-index: 10; width: 260px; }
-.app-menu { display: flex; flex-direction: column; gap: var(--space-2); max-height: 60vh; overflow-y: auto; }
+.app-popover-menu { width: calc(var(--size-sidebar) - 2 * var(--space-14) - 1px); padding: 0; }
+.app-menu { display: flex; flex-direction: column; gap: var(--space-2); max-height: 60vh; padding: var(--space-6); overflow-y: auto; overflow-wrap: anywhere; }
 .app-menu .rk-list-row:hover { background: var(--surface-sunken); }
-.app-menu-manage { color: var(--ink-secondary); }
 .toast-container { position: fixed; right: var(--space-20); bottom: var(--space-20); z-index: 30; display: flex; flex-direction: column; gap: var(--space-8); max-width: 420px; }
 .toast { border: 1px solid var(--danger-border); box-shadow: var(--shadow-popover); overflow-wrap: anywhere; }
