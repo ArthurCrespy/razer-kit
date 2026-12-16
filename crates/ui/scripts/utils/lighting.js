@@ -89,6 +89,10 @@ export const percentToLevel = (percent) => Math.round((percent / 100) * 255);
 export const rgbToHex = (rgb) =>
   `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 
+/** Name of the preset swatch matching `rgb`, or null for a custom colour. */
+export const swatchName = (rgb) =>
+  SWATCHES.find((swatch) => rgbToHex(swatch.rgb) === rgbToHex(rgb))?.name ?? null;
+
 export function hexToRgb(hex) {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!match) return null;

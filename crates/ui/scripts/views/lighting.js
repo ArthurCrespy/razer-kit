@@ -9,7 +9,7 @@ import { currentPid, draft, editBrightness, editLighting, isKeyboard } from "../
 import { onAction, pressed, setHtml } from "../utils/dom.js";
 import {
   controlsToLighting, defaultControls, effectById, EFFECTS, levelToPercent, lightingToControls,
-  percentToLevel, rgbToHex, sliderToSpeed, speedToSlider, SWATCHES,
+  percentToLevel, rgbToHex, sliderToSpeed, speedToSlider, SWATCHES, swatchName,
 } from "../utils/lighting.js";
 import { haloColor, keyLed } from "../utils/preview.js";
 
@@ -89,6 +89,7 @@ export function mountLighting(root) {
   function colorHtml() {
     const disabled = colorDisabled() ? " disabled" : "";
     const current = controls[colorSlot()];
+    const selected = disabled ? undefined : swatchName(current);
     const dual = effect().colorMode && controls.colorMode === "Dual";
     return `
       <div class="app-control">
@@ -98,10 +99,11 @@ export function mountLighting(root) {
             <span class="rk-segmented" role="group" aria-label="Color to edit">
               ${["color1", "color2"].map((name, i) => `<button type="button" class="rk-segment app-segment-sm" data-action="slot" data-value="${name}" data-focus="slot-${name}" ${pressed(name === slot)}>${i === 0 ? "First" : "Second"}</button>`).join("")}
             </span>` : ""}
+          <span class="rk-slider-value" data-hex>${disabled ? "—" : rgbToHex(current)}</span>
         </span>
         <div class="rk-swatches">
-          ${SWATCHES.map(({ name, rgb }) => `<button type="button" class="rk-swatch" data-action="swatch" data-value="${name}" data-focus="swatch-${name}" aria-label="${name}" style="background: rgb(${rgb.join(" ")})" ${pressed(!disabled && rgbToHex(rgb) === rgbToHex(current))}${disabled}></button>`).join("")}
-          <button type="button" class="rk-hex app-hex" data-action="hex" data-focus="hex" aria-haspopup="dialog" aria-label="Pick a color"${disabled}>${disabled ? "—" : rgbToHex(current)}</button>
+          ${SWATCHES.map(({ name, rgb }) => `<button type="button" class="rk-swatch" data-action="swatch" data-value="${name}" data-focus="swatch-${name}" aria-label="${name}" style="background: rgb(${rgb.join(" ")})" ${pressed(name === selected)}${disabled}></button>`).join("")}
+          <button type="button" class="rk-swatch app-swatch-custom" data-action="hex" data-focus="hex" aria-haspopup="dialog" aria-label="Custom color" ${pressed(selected === null)}${disabled}></button>
         </div>
       </div>
     `;
@@ -143,7 +145,7 @@ export function mountLighting(root) {
     setHtml(root, `
       ${pageHeaderHtml("Lighting", profilePickerHtml() + saveButtonHtml())}
       ${keyboard ? `<section class="rk-card app-hero" aria-label="Live preview" data-preview>${previewHtml()}</section>` : ""}
-      <div class="app-grid">
+      <div class="app-grid app-grid-wide app-grid-lighting">
         <section class="rk-card app-card-tight">
           <h2 class="rk-card-title">Effect</h2>
           <div class="rk-tiles">
@@ -176,7 +178,7 @@ export function mountLighting(root) {
       onChange: (rgb) => {
         commit({ [colorSlot()]: rgb });
         renderPreview();
-        button.textContent = rgbToHex(rgb);
+        root.querySelector("[data-hex]").textContent = rgbToHex(rgb);
       },
     });
     openPopover(button, picker, { onClose: render });

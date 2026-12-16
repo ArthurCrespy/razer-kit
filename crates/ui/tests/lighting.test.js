@@ -6,6 +6,7 @@ import { hsvToRgb, rgbToHsv } from "../scripts/components/color-picker.js";
 import {
   controlsToLighting, defaultControls, defaultDeviceProfile, EFFECTS, hexToRgb, levelToPercent,
   lightingToControls, percentToLevel, rgbToHex, sliderToSpeed, speedToSlider,
+  SWATCHES, swatchName,
 } from "../scripts/utils/lighting.js";
 import { haloColor, keyLed, ledStrip } from "../scripts/utils/preview.js";
 import { paintKey } from "../scripts/views/lighting.js";
@@ -37,6 +38,13 @@ test("hex colours", () => {
   assert.deepEqual(hexToRgb("3d8bff"), [61, 139, 255]);
   assert.equal(hexToRgb("#12"), null);
   assert.deepEqual(hsvToRgb(...rgbToHsv(61, 139, 255)), [61, 139, 255]);
+});
+
+test("a colour is either one preset swatch or a custom one", () => {
+  for (const { name, rgb } of SWATCHES) {
+    assert.equal(swatchName(rgb), name);
+    assert.equal(swatchName([rgb[0] ^ 1, rgb[1], rgb[2]]), null);
+  }
 });
 
 test("painting replaces, adds and clears one key", () => {
