@@ -2,11 +2,12 @@ import { state } from "../state.js";
 import { api, reportError } from "../api.js";
 import { renderKeyboardLayout } from "./keyboard-layout.js";
 import { openKeyMapper } from "./key-mapper.js";
+import { esc } from "../utils/dom.js";
 
 let _layoutCache = null;
 async function getLayout() {
   if (_layoutCache) return _layoutCache;
-  const res = await fetch("/src-frontend/assets/layouts/us-ansi-60.json");
+  const res = await fetch("/layouts/us-ansi-60.json");
   if (!res.ok) throw new Error(`Failed to load layout: ${res.status}`);
   _layoutCache = await res.json();
   return _layoutCache;
@@ -22,11 +23,12 @@ function buildLabelMap(layout) {
   return map;
 }
 
-function getActiveProfile() {
+/** Profile `profileId`, or the active profile when none is given. */
+function findProfile(profileId) {
   const profiles = state.get("profiles") ?? [];
-  const activeId = state.get("activeProfileId");
-  if (!activeId) return null;
-  return profiles.find((p) => p.id === activeId) ?? null;
+  const id = profileId ?? state.get("activeProfileId");
+  if (!id) return null;
+  return profiles.find((p) => p.id === id) ?? null;
 }
 
 function makeGetKeyColor(profile) {
@@ -40,9 +42,15 @@ function makeGetKeyColor(profile) {
   return () => null;
 }
 
-export async function renderRemapView(container) {
+/**
+ * opts = { profileId?, pid? }
+ * profileId: edit this profile instead of the active one.
+ * pid: device whose mappings are edited (defaults to the selected device).
+ */
+export async function renderRemapView(container, opts = {}) {
   container.innerHTML = "";
 
+  const getActiveProfile = () => findProfile(opts.profileId);
   const profile = getActiveProfile();
   const layout = await getLayout().catch((err) => {
     reportError(err);
@@ -58,7 +66,7 @@ export async function renderRemapView(container) {
   if (profile) {
     profileBar.innerHTML = `
       <span>Editing mappings for:</span>
-      <span class="remap-profile-name">${escHtml(profile.name)}</span>
+      <span class="remap-profile-name">${esc(profile.name)}</span>
     `;
   } else {
     profileBar.innerHTML = `
@@ -100,10 +108,12 @@ export async function renderRemapView(container) {
       onKeyClick: (keyId) => {
         const p = getActiveProfile();
         const label = labelMap.get(keyId) || keyId;
+        const activePid = opts.pid ?? state.get("activeDevice")?.product_id ?? null;
         openKeyMapper({
           keyId,
           keyLabel: label,
           profile: p,
+          pid: activePid,
           onSave: async (updatedProfile) => {
             // Update state.profiles with the new profile data
             const profiles = state.get("profiles") ?? [];
@@ -130,6 +140,7 @@ export async function renderRemapView(container) {
     }
   });
   const unsubActiveId = state.subscribe("activeProfileId", async () => {
+    if (opts.profileId) return; // pinned to a specific profile
     if (kbHandle) {
       kbHandle.destroy();
       kbHandle = null;
@@ -138,7 +149,7 @@ export async function renderRemapView(container) {
     if (newProfile) {
       profileBar.innerHTML = `
         <span>Editing mappings for:</span>
-        <span class="remap-profile-name">${escHtml(newProfile.name)}</span>
+        <span class="remap-profile-name">${esc(newProfile.name)}</span>
       `;
     } else {
       profileBar.innerHTML = `
@@ -150,18 +161,16 @@ export async function renderRemapView(container) {
     await mountKeyboard().catch(reportError);
   });
 
-  const observer = new MutationObserver(() => {
-    if (!container.contains(wrapper)) {
-      unsubProfile();
-      unsubActiveId();
-      observer.disconnect();
-    }
-  });
-  observer.observe(container, { childList: true });
+  // Tear down once the view leaves the document — including when an ancestor
+  // (e.g. a detail view's tab body) is removed rather than `container` emptied.
+  const teardown = () => {
+    if (document.contains(wrapper)) return false;
+    unsubProfile();
+    unsubActiveId();
+    observer.disconnect();
+    return true;
+  };
+  const observer = new MutationObserver(teardown);
+  if (!teardown()) observer.observe(document.body, { childList: true, subtree: true });
 }
 
-function escHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[c]);
-}

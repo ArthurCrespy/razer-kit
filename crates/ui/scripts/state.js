@@ -2,9 +2,14 @@ const subscribers = new Map();
 
 const data = {
   connectedDevices: [],
+  knownDeviceStates: [],
   activeDevice: null,
+  // Profile applied to the hardware.
   activeProfileId: null,
+  // Profile open in the Profiles detail view (editing only, not applied).
+  editingProfileId: null,
   profiles: [],
+  settings: { active_profile_id: null, dont_ask_save_new_device: false },
   currentView: "devices",
   brightness: 255,
   liveApply: true,

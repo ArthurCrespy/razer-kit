@@ -1,4 +1,6 @@
 import { api, reportError, toast } from "../api.js";
+import { esc } from "../utils/dom.js";
+import { defaultDeviceProfile } from "../utils/lighting.js";
 
 export function browserKeyToRdev(e) {
   const code = e.code;
@@ -125,6 +127,7 @@ function actionToLabel(action) {
     if (action.keystroke) return `Key: ${action.keystroke}`;
     if (action.shortcut) return `Shortcut: ${action.shortcut.join(" + ")}`;
     if (action.launch_app) return `Launch: ${action.launch_app}`;
+    if (action.run_macro) return `Macro: ${action.run_macro}`;
   }
   return "Unknown";
 }
@@ -144,27 +147,46 @@ const COMMON_KEYS = [
   "BackQuote","BackSlash","Comma","Dot","Slash",
 ];
 
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[c]);
-}
-
-export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
+export function openKeyMapper({ keyId, keyLabel, profile, pid, onSave }) {
   if (!profile) {
     showNoProfileWarning();
     return;
   }
 
+  // Mappings are stored per device (profile.devices[pid]); the backend ignores
+  // a profile-level key_mappings field. Without an explicit device, use the
+  // profile's only enrolled device.
+  const enrolled = Object.keys(profile.devices ?? {});
+  const targetPid = pid ?? (enrolled.length === 1 ? Number(enrolled[0]) : null);
+  if (targetPid == null) {
+    reportError(new Error("Select a device first — key mappings are stored per device."));
+    return;
+  }
+
   const rdevId = layoutKeyToRdev(keyId);
 
-  const mappings = Array.isArray(profile.key_mappings) ? profile.key_mappings : [];
+  const deviceProfile = profile.devices?.[targetPid] ?? null;
+  const mappings = Array.isArray(deviceProfile?.key_mappings) ? deviceProfile.key_mappings : [];
+  const macros = Array.isArray(deviceProfile?.macros) ? deviceProfile.macros : [];
+
   const existing = mappings.find((m) => m.source === rdevId);
 
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
 
   const currentLabel = existing ? actionToLabel(existing.action) : "Default";
+
+  const SEGMENTS = [
+    { value: "keystroke",  label: "Single key" },
+    { value: "shortcut",   label: "Shortcut" },
+    { value: "disable",    label: "Disable" },
+    { value: "launch_app", label: "Launch app" },
+    { value: "run_macro",  label: "Run macro" },
+  ];
+
+  const macroOptions = macros.length
+    ? macros.map((m) => `<option value="${esc(m.id)}">${esc(m.name || m.id)}</option>`).join("")
+    : `<option value="" disabled>No macros in this profile</option>`;
 
   backdrop.innerHTML = `
     <div class="modal km-modal" role="dialog" aria-modal="true" aria-label="Remap ${esc(keyLabel)}">
@@ -176,51 +198,40 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
           Currently: <span class="km-current-label">${esc(currentLabel)}</span>
         </div>
 
-        <!-- Option 1: Single key -->
-        <label class="km-radio-card" data-option="keystroke">
-          <input type="radio" name="km-action" value="keystroke" />
-          <div class="km-radio-card-content">
-            <div class="km-radio-title">Single key</div>
-            <div class="km-radio-body km-option-body" id="km-body-keystroke">
-              <select class="select km-select" id="km-keystroke-select">
-                ${COMMON_KEYS.map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join("")}
-              </select>
-            </div>
-          </div>
-        </label>
+        <!-- Segmented action-type selector -->
+        <div class="segmented segmented-compact km-seg" id="km-segmented" style="margin-bottom:var(--sp-3);width:100%;display:flex;">
+          ${SEGMENTS.map((s) => `<button type="button" data-seg="${s.value}" style="flex:1">${s.label}</button>`).join("")}
+        </div>
 
-        <!-- Option 2: Keyboard shortcut -->
-        <label class="km-radio-card" data-option="shortcut">
-          <input type="radio" name="km-action" value="shortcut" />
-          <div class="km-radio-card-content">
-            <div class="km-radio-title">Keyboard shortcut</div>
-            <div class="km-radio-body km-option-body" id="km-body-shortcut">
-              <div class="km-shortcut-capture" id="km-shortcut-capture" tabindex="0">
-                <span class="km-shortcut-placeholder">Click then press keys…</span>
-              </div>
-              <div class="km-shortcut-hint">Press a non-modifier key to confirm. Press Escape to cancel.</div>
-            </div>
-          </div>
-        </label>
+        <!-- Action bodies -->
+        <div id="km-body-keystroke" class="km-option-body">
+          <select class="select km-select" id="km-keystroke-select">
+            ${COMMON_KEYS.map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join("")}
+          </select>
+        </div>
 
-        <!-- Option 3: Disable -->
-        <label class="km-radio-card" data-option="disable">
-          <input type="radio" name="km-action" value="disable" />
-          <div class="km-radio-card-content">
-            <div class="km-radio-title">Disable key</div>
+        <div id="km-body-shortcut" class="km-option-body">
+          <div class="km-shortcut-capture" id="km-shortcut-capture" tabindex="0">
+            <span class="km-shortcut-placeholder">Click then press keys…</span>
           </div>
-        </label>
+          <div class="km-shortcut-hint">Press a non-modifier key to confirm. Press Escape to cancel.</div>
+        </div>
 
-        <!-- Option 4: Launch app -->
-        <label class="km-radio-card" data-option="launch_app">
-          <input type="radio" name="km-action" value="launch_app" />
-          <div class="km-radio-card-content">
-            <div class="km-radio-title">Launch application</div>
-            <div class="km-radio-body km-option-body" id="km-body-launch">
-              <input class="input" id="km-launch-path" placeholder="/usr/bin/open -a Calculator" />
-            </div>
-          </div>
-        </label>
+        <div id="km-body-disable" class="km-option-body">
+          <p style="color:var(--text-secondary);font-size:var(--fs-sm);">
+            The key will be blocked — no input sent when pressed.
+          </p>
+        </div>
+
+        <div id="km-body-launch" class="km-option-body">
+          <input class="input" id="km-launch-path" placeholder="/usr/bin/open -a Calculator" />
+        </div>
+
+        <div id="km-body-run_macro" class="km-option-body">
+          <select class="select km-select" id="km-macro-select">
+            ${macroOptions}
+          </select>
+        </div>
       </div>
 
       <div class="modal-footer km-footer">
@@ -235,67 +246,24 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
 
   document.body.appendChild(backdrop);
 
-  const radios = backdrop.querySelectorAll("input[name='km-action']");
-  const optionBodies = backdrop.querySelectorAll(".km-option-body");
-  const cards = backdrop.querySelectorAll(".km-radio-card");
-
   let capturedShortcut = [];
-
-  function preselectFromExisting() {
-    if (!existing) {
-      selectOption("keystroke");
-      return;
-    }
-    const action = existing.action;
-    if (action === "disable") {
-      selectOption("disable");
-    } else if (typeof action === "object") {
-      if (action.keystroke) {
-        selectOption("keystroke");
-        const sel = backdrop.querySelector("#km-keystroke-select");
-        if (sel) {
-          const idx = COMMON_KEYS.indexOf(action.keystroke);
-          if (idx !== -1) sel.selectedIndex = idx;
-        }
-      } else if (action.shortcut) {
-        selectOption("shortcut");
-        capturedShortcut = [...action.shortcut];
-        renderShortcut(capturedShortcut);
-      } else if (action.launch_app !== undefined) {
-        selectOption("launch_app");
-        const inp = backdrop.querySelector("#km-launch-path");
-        if (inp) inp.value = action.launch_app;
-      }
-    }
-  }
+  let activeSegment = "keystroke";
 
   function selectOption(value) {
-    radios.forEach((r) => {
-      r.checked = r.value === value;
+    activeSegment = value;
+    // Update segmented buttons
+    backdrop.querySelectorAll(".km-seg button").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.seg === value);
     });
-    cards.forEach((card) => {
-      const active = card.dataset.option === value;
-      card.classList.toggle("km-radio-card--selected", active);
-    });
-    optionBodies.forEach((body) => {
-      const parentCard = body.closest(".km-radio-card");
-      const active = parentCard && parentCard.dataset.option === value;
-      body.style.display = active ? "" : "none";
+    // Show/hide bodies
+    backdrop.querySelectorAll(".km-option-body").forEach((body) => {
+      body.style.display = body.id === `km-body-${value}` ? "" : "none";
     });
   }
 
-  cards.forEach((card) => {
-    card.addEventListener("click", (e) => {
-      if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" || e.target.tagName === "OPTION") return;
-      const radio = card.querySelector("input[type='radio']");
-      if (radio) {
-        radio.checked = true;
-        selectOption(radio.value);
-      }
-    });
-  });
-  radios.forEach((r) => {
-    r.addEventListener("change", () => selectOption(r.value));
+  // Wire segmented buttons
+  backdrop.querySelectorAll(".km-seg button").forEach((btn) => {
+    btn.addEventListener("click", () => selectOption(btn.dataset.seg));
   });
 
   const captureEl = backdrop.querySelector("#km-shortcut-capture");
@@ -378,10 +346,40 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
     if (rdev) heldKeys.delete(rdev);
   }, true);
 
+  function preselectFromExisting() {
+    if (!existing) {
+      selectOption("keystroke");
+      return;
+    }
+    const action = existing.action;
+    if (action === "disable") {
+      selectOption("disable");
+    } else if (typeof action === "object") {
+      if (action.keystroke) {
+        selectOption("keystroke");
+        const sel = backdrop.querySelector("#km-keystroke-select");
+        if (sel) {
+          const idx = COMMON_KEYS.indexOf(action.keystroke);
+          if (idx !== -1) sel.selectedIndex = idx;
+        }
+      } else if (action.shortcut) {
+        selectOption("shortcut");
+        capturedShortcut = [...action.shortcut];
+        renderShortcut(capturedShortcut);
+      } else if (action.launch_app !== undefined) {
+        selectOption("launch_app");
+        const inp = backdrop.querySelector("#km-launch-path");
+        if (inp) inp.value = action.launch_app;
+      } else if (action.run_macro !== undefined) {
+        selectOption("run_macro");
+        const sel = backdrop.querySelector("#km-macro-select");
+        if (sel) sel.value = action.run_macro;
+      }
+    }
+  }
+
   function buildAction() {
-    const selected = [...radios].find((r) => r.checked);
-    if (!selected) return null;
-    const value = selected.value;
+    const value = activeSegment;
 
     if (value === "disable") return "disable";
 
@@ -404,7 +402,27 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
       return { launch_app: path };
     }
 
+    if (value === "run_macro") {
+      const sel = backdrop.querySelector("#km-macro-select");
+      const macroId = sel ? sel.value : "";
+      if (!macroId) return null;
+      // Serialises as {"run_macro": "<uuid>"} matching KeyAction::RunMacro serde shape
+      return { run_macro: macroId };
+    }
+
     return null;
+  }
+
+  // Build the updated profile with the new mappings for `targetPid`.
+  function buildUpdatedProfile(updatedMappings) {
+    const prevDp = deviceProfile ?? defaultDeviceProfile(targetPid);
+    return {
+      ...profile,
+      devices: {
+        ...(profile.devices ?? {}),
+        [targetPid]: { ...prevDp, key_mappings: updatedMappings },
+      },
+    };
   }
 
   const close = () => backdrop.remove();
@@ -415,8 +433,7 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
   if (removeBtn) {
     removeBtn.addEventListener("click", async () => {
       const updatedMappings = mappings.filter((m) => m.source !== rdevId);
-      const updatedProfile = { ...profile, key_mappings: updatedMappings };
-      await persistAndClose(updatedProfile);
+      await persistAndClose(buildUpdatedProfile(updatedMappings));
     });
   }
 
@@ -438,8 +455,7 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
       ...mappings.filter((m) => m.source !== rdevId),
       newMapping,
     ];
-    const updatedProfile = { ...profile, key_mappings: updatedMappings };
-    await persistAndClose(updatedProfile);
+    await persistAndClose(buildUpdatedProfile(updatedMappings));
   });
 
   async function persistAndClose(updatedProfile) {
@@ -454,9 +470,6 @@ export function openKeyMapper({ keyId, keyLabel, profile, onSave }) {
   }
 
   preselectFromExisting();
-
-  const firstRadio = backdrop.querySelector("input[name='km-action']");
-  if (firstRadio) firstRadio.focus();
 }
 
 function showNoProfileWarning() {

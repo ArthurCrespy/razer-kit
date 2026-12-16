@@ -23,7 +23,7 @@ export const api = {
   getDeviceInfo(pid) {
     return invoke("get_device_info", { pid });
   },
-  setEffect(pid, params) {
+  setEffect(pid, params, persistent = true) {
     const {
       effect,
       r = 0, g = 0, b = 0,
@@ -32,11 +32,11 @@ export const api = {
     } = params;
     return invoke("set_lighting_effect", {
       pid, effect, r, g, b, r2, g2, b2,
-      speed, direction, colorMode,
+      speed, direction, colorMode, persistent,
     });
   },
-  setBrightness(pid, level) {
-    return invoke("set_brightness", { pid, level });
+  setBrightness(pid, level, persistent = true) {
+    return invoke("set_brightness", { pid, level, persistent });
   },
   getBrightness(pid) {
     return invoke("get_brightness", { pid });
@@ -52,6 +52,36 @@ export const api = {
   },
   deleteProfile(profileId) {
     return invoke("delete_profile", { profileId });
+  },
+  getDeviceState(pid) {
+    return invoke("get_device_state", { pid });
+  },
+  getAllDeviceStates() {
+    return invoke("get_all_device_states");
+  },
+  getBattery(pid) {
+    return invoke("get_battery", { pid });
+  },
+  getSettings() {
+    return invoke("get_settings");
+  },
+  setSettings(settings) {
+    return invoke("set_settings", { settings });
+  },
+  startMacroRecording() {
+    return invoke("start_macro_recording");
+  },
+  stopMacroRecording() {
+    return invoke("stop_macro_recording");
+  },
+  playMacro(profileId, pid, macroId) {
+    return invoke("play_macro", { profileId, pid, macroId });
+  },
+  checkAccessibilityPermission() {
+    return invoke("check_accessibility_permission");
+  },
+  openAccessibilitySettings() {
+    return invoke("open_accessibility_settings");
   },
 };
 

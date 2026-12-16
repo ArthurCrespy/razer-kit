@@ -41,6 +41,7 @@
   --r-xl: 14px;
 
   --sidebar-w: 200px;
+  --info-sidebar-w: 280px;
 }
 
 *, *::before, *::after {
@@ -90,6 +91,24 @@ h4 { font-size: var(--fs-md); font-weight: 600; }
   grid-template-columns: var(--sidebar-w) 1fr;
   height: 100vh;
   width: 100vw;
+}
+
+.app-layout[data-info="on"] {
+  grid-template-columns: var(--sidebar-w) 1fr var(--info-sidebar-w);
+}
+
+.info-sidebar {
+  display: none;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border);
+  padding: var(--sp-4);
+  overflow-y: auto;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.app-layout[data-info="on"] .info-sidebar {
+  display: flex;
 }
 
 .sidebar {
