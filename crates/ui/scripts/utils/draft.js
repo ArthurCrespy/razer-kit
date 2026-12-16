@@ -24,10 +24,6 @@ export function createDraft() {
       working = { ...working, ...clone(patch) };
       notify();
     },
-    discard() {
-      working = saved ? clone(saved) : null;
-      notify();
-    },
     /** The given copy reached the disk; later edits stay dirty. */
     markSaved(deviceProfile) {
       saved = clone(deviceProfile);
