@@ -79,6 +79,8 @@ npm install
 cargo tauri dev
 ```
 
+Run the tests with `cargo test --all` and `npm test` (Node.js 21+). The UI tokens live in `crates/ui/design/tokens.json`: run `npm run tokens` after changing them.
+
 ## Credits & Acknowledgments
 
 This project would not exist without the remarkable work of Open-Source community:
