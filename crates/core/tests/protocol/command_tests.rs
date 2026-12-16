@@ -121,7 +121,10 @@ fn test_ext_effect_wave() {
     assert_eq!(buf[7], 0x02);
     assert_eq!(buf[10], 0x04, "args[2] effect type=wave");
     assert_eq!(buf[11], 1, "args[3] direction=1");
-    assert_eq!(buf[12], 0x28, "args[4] speed is fixed, the speed argument is ignored");
+    assert_eq!(
+        buf[12], 0x28,
+        "args[4] speed is fixed, the speed argument is ignored"
+    );
     assert!(crc_valid(&buf));
 }
 

@@ -55,7 +55,10 @@ fn effect_wave_encodes_direction_and_speed() {
     let buf = effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize();
     assert_eq!(buf[10], 0x04, "effect type = wave");
     assert_eq!(buf[11], 0x02, "direction = right-to-left");
-    assert_eq!(buf[12], 0x28, "speed is fixed, the speed argument is ignored");
+    assert_eq!(
+        buf[12], 0x28,
+        "speed is fixed, the speed argument is ignored"
+    );
     assert!(crc_valid(&buf));
 }
 
