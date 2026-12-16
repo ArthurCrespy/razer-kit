@@ -67,7 +67,9 @@ impl TrayState {
 fn tint(icon: &Image<'_>, [r, g, b]: [u8; 3]) -> Image<'static> {
     let rgba = icon
         .rgba()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [r, g, b, pixel[3]])
         .collect();
     Image::new_owned(rgba, icon.width(), icon.height())
@@ -418,7 +420,9 @@ mod tests {
             assert_eq!(icon.width(), icon.height());
             assert!(icon
                 .rgba()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|p| p[3] == 0 || p[..3] == [0, 0, 0]));
             assert!(icons[..i].iter().all(|other| other.rgba() != icon.rgba()));
         }
