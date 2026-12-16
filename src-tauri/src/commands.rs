@@ -20,7 +20,7 @@ use razer_kit_core::profile::{
 };
 use razer_kit_core::protocol::command::BACKLIGHT_LED;
 use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
-use razer_kit_core::storage::settings::{Settings, SettingsPatch, Theme};
+use razer_kit_core::storage::settings::{KeyboardLayout, Settings, SettingsPatch, Theme};
 use razer_kit_core::storage::{config_dir, profiles_dir};
 use razer_kit_core::udev::{udev_install_command, udev_rules_installed};
 use tauri_plugin_autostart::ManagerExt;
@@ -96,6 +96,7 @@ pub struct SettingsDto {
     pub active_profile_id: Option<String>,
     pub dont_ask_save_new_device: bool,
     pub theme: Theme,
+    pub keyboard_layout: KeyboardLayout,
     pub show_in_menu_bar: bool,
     pub start_minimized: bool,
     pub apply_on_connect: bool,
@@ -108,6 +109,7 @@ impl From<&Settings> for SettingsDto {
             active_profile_id: s.active_profile_id.map(|u| u.to_string()),
             dont_ask_save_new_device: s.dont_ask_save_new_device,
             theme: s.theme,
+            keyboard_layout: s.keyboard_layout,
             show_in_menu_bar: s.show_in_menu_bar,
             start_minimized: s.start_minimized,
             apply_on_connect: s.apply_on_connect,

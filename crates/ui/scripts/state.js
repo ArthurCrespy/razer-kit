@@ -13,6 +13,7 @@ const data = {
   settings: {
     dont_ask_save_new_device: false,
     theme: "system",
+    keyboard_layout: "ansi",
     show_in_menu_bar: true,
     start_minimized: false,
     apply_on_connect: true,

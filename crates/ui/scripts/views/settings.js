@@ -8,6 +8,7 @@ import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { relativeTime } from "../utils/time.js";
 
 const THEMES = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
+const LAYOUTS = [["ansi", "ANSI"], ["iso", "ISO"]];
 const LOG_REFRESH_MS = 1000;
 
 const hex4 = (n) => `0x${n.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -126,6 +127,13 @@ export function mountSettings(root) {
           <div class="rk-rows app-rows">
             ${switchRow("ask_new_device", "Ask to add new devices to the active profile", !s.dont_ask_save_new_device)}
             ${switchRow("apply_on_connect", "Apply the active profile when a device connects", s.apply_on_connect)}
+            <div class="rk-row">
+              <span class="rk-row-label">Keyboard layout</span>
+              <span class="app-muted">ISO has a tall Enter and a short left Shift</span>
+              <div class="rk-segmented" role="group" aria-label="Keyboard layout">
+                ${LAYOUTS.map(([id, label]) => `<button type="button" class="rk-segment" data-action="layout" data-value="${id}" data-focus="layout-${id}" ${pressed(id === s.keyboard_layout)}>${label}</button>`).join("")}
+              </div>
+            </div>
           </div>
         `)}
         ${knownDevicesHtml()}
@@ -242,6 +250,7 @@ export function mountSettings(root) {
       }
     }),
     theme: guard((el) => update({ theme: el.dataset.value })),
+    layout: guard((el) => update({ keyboard_layout: el.dataset.value })),
     accessibility: guard(() => api.openAccessibilitySettings()),
     "copy-udev": (el) => copyFrom(el, state.get("appInfo").udev_command, "Copied"),
     "copy-log": (el) => copyFrom(el, log.map(logLine).join("\n"), "Copied"),

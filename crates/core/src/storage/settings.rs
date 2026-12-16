@@ -14,12 +14,23 @@ pub enum Theme {
     Dark,
 }
 
+/// Physical key arrangement shown by the UI. It decides which LEDs the custom
+/// effect can reach.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyboardLayout {
+    #[default]
+    Ansi,
+    Iso,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub active_profile_id: Option<Uuid>,
     pub dont_ask_save_new_device: bool,
     pub theme: Theme,
+    pub keyboard_layout: KeyboardLayout,
     pub show_in_menu_bar: bool,
     pub start_minimized: bool,
     pub apply_on_connect: bool,
@@ -32,6 +43,7 @@ impl Default for Settings {
             active_profile_id: None,
             dont_ask_save_new_device: false,
             theme: Theme::System,
+            keyboard_layout: KeyboardLayout::Ansi,
             show_in_menu_bar: true,
             start_minimized: false,
             apply_on_connect: true,
@@ -47,6 +59,7 @@ impl Default for Settings {
 pub struct SettingsPatch {
     pub dont_ask_save_new_device: Option<bool>,
     pub theme: Option<Theme>,
+    pub keyboard_layout: Option<KeyboardLayout>,
     pub show_in_menu_bar: Option<bool>,
     pub start_minimized: Option<bool>,
     pub apply_on_connect: Option<bool>,
@@ -78,6 +91,9 @@ impl Settings {
         }
         if let Some(v) = patch.theme {
             self.theme = v;
+        }
+        if let Some(v) = patch.keyboard_layout {
+            self.keyboard_layout = v;
         }
         if let Some(v) = patch.show_in_menu_bar {
             self.show_in_menu_bar = v;
@@ -135,9 +151,12 @@ mod tests {
     #[test]
     fn patch_changes_only_given_fields() {
         let mut s = Settings::default();
-        let patch: SettingsPatch =
-            serde_json::from_str(r#"{"theme":"dark","start_minimized":true}"#).unwrap();
+        let patch: SettingsPatch = serde_json::from_str(
+            r#"{"theme":"dark","start_minimized":true,"keyboard_layout":"iso"}"#,
+        )
+        .unwrap();
         s.apply_patch(&patch);
+        assert_eq!(s.keyboard_layout, KeyboardLayout::Iso);
         assert_eq!(s.theme, Theme::Dark);
         assert!(s.start_minimized);
         assert!(s.show_in_menu_bar);
@@ -173,6 +192,7 @@ mod tests {
             active_profile_id: Some(id),
             dont_ask_save_new_device: true,
             theme: Theme::Dark,
+            keyboard_layout: KeyboardLayout::Iso,
             show_in_menu_bar: false,
             start_minimized: true,
             apply_on_connect: false,

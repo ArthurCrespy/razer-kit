@@ -1,5 +1,5 @@
 import { api, reportError } from "./api.js";
-import { loadLayout } from "./components/deck.js";
+import { loadLayouts, selectLayout } from "./components/deck.js";
 import { confirmDialog, openDialog } from "./components/dialog.js";
 import { icon } from "./icons.js";
 import {
@@ -123,6 +123,8 @@ function applyTheme() {
   document.documentElement.dataset.theme = theme === "system" ? (prefersDark.matches ? "dark" : "light") : theme;
 }
 
+const applyLayout = () => selectLayout(state.get("settings").keyboard_layout);
+
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
 async function refreshDevices() {
@@ -182,6 +184,7 @@ function wireEvents() {
     "editingProfileId", "settings", "appInfo", "accessibilityGranted",
   ].forEach((key) => state.subscribe(key, scheduleRender));
   state.subscribe("settings", applyTheme);
+  state.subscribe("settings", applyLayout);
   prefersDark.addEventListener("change", applyTheme);
   window.addEventListener("focus", guard(refreshAccessibility));
 
@@ -211,7 +214,7 @@ function wireEvents() {
 
 async function boot() {
   applyTheme();
-  await loadLayout();
+  await loadLayouts();
   renderShell();
   const results = await Promise.allSettled([
     api.getSettings().then((settings) => {
@@ -225,6 +228,7 @@ async function boot() {
   ]);
   results.filter((r) => r.status === "rejected").forEach((r) => reportError(r.reason));
   applyTheme();
+  applyLayout();
   syncSelection();
   wireEvents();
   renderSidebar();

@@ -2,34 +2,54 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { layoutRows } from "../scripts/components/deck.js";
+import { layoutRows, rowHtml } from "../scripts/components/deck.js";
 import { keyLabel, toKeyCode } from "../scripts/utils/keys.js";
 import { eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../scripts/utils/macros.js";
 import {
   actionKind, actionSummary, buildAction, findMapping, layerMappings, readAction, setMapping,
 } from "../scripts/utils/mappings.js";
 
-const layout = JSON.parse(readFileSync(new URL("../public/layouts/us-ansi-60.json", import.meta.url), "utf8"));
+const readLayout = (name) => JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8"));
+const ansi = readLayout("us-ansi-60");
+const iso = readLayout("iso-60");
 
 test("layout keys have one LED each, inside the 5 x 15 matrix", () => {
-  const leds = layout.keys.map((key) => key.led.join());
-  assert.equal(new Set(leds).size, layout.keys.length);
-  assert.ok(layout.keys.every(({ led: [row, col] }) => row < 5 && col < 15));
+  for (const layout of [ansi, iso]) {
+    const leds = layout.keys.map((key) => key.led.join());
+    assert.equal(new Set(leds).size, layout.keys.length);
+    assert.ok(layout.keys.every(({ led: [row, col] }) => row < 5 && col < 15));
+  }
 });
 
-test("every layout row is 15 units wide", () => {
-  for (const row of layoutRows(layout)) assert.equal(row.reduce((sum, key) => sum + key.w, 0), 15);
+test("every layout row is 15 units wide, gaps and tall keys included", () => {
+  const widths = (layout) => layoutRows(layout).map((row) => {
+    const cells = [];
+    rowHtml(row, (key) => cells.push(key.w), (units) => cells.push(units));
+    return cells.reduce((sum, w) => sum + w, 0);
+  });
+  assert.deepEqual(widths(ansi), [15, 15, 15, 15, 15]);
+  assert.deepEqual(widths(iso), [15, 15, 15, 15, 15]);
 });
 
-test("layout keys have a key code, except Menu", () => {
-  assert.deepEqual(layout.keys.filter((key) => !toKeyCode(key.id)).map((key) => key.id), ["ContextMenu"]);
+test("the ISO layout lights the two keys ANSI boards do not have", () => {
+  const led = (layout, id) => layout.keys.find((key) => key.id === id)?.led;
+  assert.deepEqual(led(iso, "Backslash"), [2, 13]);
+  assert.deepEqual(led(iso, "IntlBackslash"), [3, 2]);
+  assert.equal(led(ansi, "IntlBackslash"), undefined);
+});
+
+test("layout keys have a key code of their own, except Menu", () => {
+  for (const layout of [ansi, iso]) {
+    assert.deepEqual(layout.keys.filter((key) => !toKeyCode(key.id)).map((key) => key.id), ["ContextMenu"]);
+    assert.equal(new Set(layout.keys.map((key) => toKeyCode(key.id))).size, layout.keys.length);
+  }
 });
 
 test("the backend knows the key code of every layout key", () => {
   const rust = readFileSync(new URL("../../core/src/features/mapping.rs", import.meta.url), "utf8");
   const parser = rust.slice(rust.indexOf("pub fn parse_keycode"), rust.indexOf("fn simulate_key"));
-  const unknown = layout.keys.map((key) => toKeyCode(key.id)).filter((code) => code && !parser.includes(`"${code}"`));
-  assert.deepEqual(unknown, []);
+  const codes = [...ansi.keys, ...iso.keys].map((key) => toKeyCode(key.id));
+  assert.deepEqual(codes.filter((code) => code && !parser.includes(`"${code}"`)), []);
 });
 
 test("browser codes become backend key codes", () => {
