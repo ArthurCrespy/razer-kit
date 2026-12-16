@@ -5,9 +5,10 @@ import { batteryText, connectionHtml, groupHtml, segmentedRowHtml } from "../com
 import { deviceName } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
-import { esc, onAction, setHtml } from "../utils/dom.js";
+import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 
 const THEMES = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
+const LOG_CHANNELS = [["commands", "Commands"], ["stream", "Continuous"]];
 const LOG_REFRESH_MS = 1000;
 
 const hex4 = (n) => `0x${n.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -21,6 +22,7 @@ export function mountSettings(root) {
   let launchAtLogin = false;
   let batteries = {};
   let log = [];
+  let logChannel = "commands";
   let logTimer = null;
 
   const settings = () => state.get("settings");
@@ -91,6 +93,9 @@ export function mountSettings(root) {
     if (!settings().hid_log) return "";
     return `
       <div class="app-log">
+        <div class="rk-segmented" role="group" aria-label="Packets to show">
+          ${LOG_CHANNELS.map(([id, label]) => `<button type="button" class="rk-segment" data-action="log-channel" data-value="${id}" data-focus="log-${id}" ${pressed(id === logChannel)}>${label}</button>`).join("")}
+        </div>
         <pre tabindex="0" aria-label="HID packet log" data-log>${esc(log.map(logLine).join("\n"))}</pre>
         <button type="button" class="rk-btn rk-btn-sm" data-action="copy-log" data-focus="copy-log">Copy log</button>
       </div>
@@ -165,8 +170,11 @@ export function mountSettings(root) {
   // ─── HID log ───────────────────────────────────────────────────────────────
 
   async function refreshLog() {
+    const channel = logChannel;
     try {
-      log = await api.getHidLog();
+      const entries = await api.getHidLog(channel);
+      if (channel !== logChannel) return;
+      log = entries;
     } catch (err) {
       clearInterval(logTimer);
       reportError(err);
@@ -228,6 +236,12 @@ export function mountSettings(root) {
     theme: guard((el) => update({ theme: el.dataset.value })),
     accessibility: guard(() => api.openAccessibilitySettings()),
     "copy-udev": (el) => copyFrom(el, state.get("appInfo").udev_command, "Copied"),
+    "log-channel": (el) => {
+      logChannel = el.dataset.value;
+      log = [];
+      render();
+      refreshLog();
+    },
     "copy-log": (el) => copyFrom(el, log.map(logLine).join("\n"), "Copied"),
     reveal: guard(() => api.revealConfigDir()),
     "export-all": guard(() => api.exportAllProfiles()),

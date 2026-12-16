@@ -86,14 +86,14 @@ impl RazerPacket {
     /// - `store`: VARSTORE or NOSTORE
     /// - `led`: LED zone
     /// - `direction`: 1 = left-to-right, 2 = right-to-left
-    /// - `_speed`: unused (OpenRazer hardcodes 0x28); kept for API compat
-    pub fn ext_effect_wave(store: u8, led: u8, direction: u8, _speed: u8) -> RazerPacket {
+    /// - `speed`: 1-255, lower = faster (OpenRazer always sends 0x28)
+    pub fn ext_effect_wave(store: u8, led: u8, direction: u8, speed: u8) -> RazerPacket {
         let mut pkt = RazerPacket::new(0x0F, 0x02, 0x06);
         pkt.arguments[0] = store;
         pkt.arguments[1] = led;
         pkt.arguments[2] = 0x04;
         pkt.arguments[3] = direction;
-        pkt.arguments[4] = 0x28;
+        pkt.arguments[4] = speed;
         pkt
     }
 

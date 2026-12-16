@@ -8,7 +8,7 @@ import {
   lightingToControls, percentToLevel, rgbToHex, sliderToSpeed, speedToSlider,
   SWATCHES, swatchName,
 } from "../scripts/utils/lighting.js";
-import { haloColor, keyLed, ledStrip } from "../scripts/utils/preview.js";
+import { cyclesPerSecond, haloColor, keyLed, ledStrip } from "../scripts/utils/preview.js";
 import { paintKey } from "../scripts/views/lighting.js";
 
 test("every effect survives a round trip through the controls", () => {
@@ -27,9 +27,18 @@ test("speed is limited to what the effect supports and the slider is fast to the
   for (const speed of [1, 2, 3, 4]) assert.equal(sliderToSpeed(speedToSlider(speed, 4), 4), speed);
 });
 
+test("every animated effect has a speed, the fixed ones have none", () => {
+  const withSpeed = EFFECTS.filter((e) => e.speeds).map((e) => e.id);
+  assert.deepEqual(withSpeed, ["breathing", "wave", "spectrum", "reactive", "starlight"]);
+  for (const { id, speeds } of EFFECTS) {
+    const { speed } = controlsToLighting({ ...defaultControls(), effect: id, speed: 3 });
+    assert.equal(speed, speeds ? 3 : undefined, id);
+  }
+});
+
 test("brightness is shown in percent, never below 10", () => {
   assert.equal(levelToPercent(255), 100);
-  assert.equal(levelToPercent(0), 10);
+  assert.equal(levelToPercent(0), 0);
   for (let percent = 10; percent <= 100; percent++) assert.equal(levelToPercent(percentToLevel(percent)), percent);
 });
 
@@ -59,6 +68,64 @@ test("a custom effect lights only its keys", () => {
   const lighting = { type: "custom", keys: [{ row: 0, col: 1, r: 255, g: 0, b: 0 }] };
   assert.equal(keyLed(lighting, { id: "Escape", col: 0, w: 1, led: [0, 1] }, 0), "rgb(255 0 0)");
   assert.equal(keyLed(lighting, { id: "Digit1", col: 1, w: 1, led: [0, 2] }, 1), null);
+});
+
+const readLayout = (name) =>
+  JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8")).keys;
+const deckAt = (lighting, cycles, keys = readLayout("us-ansi-60")) =>
+  keys.map((key, i) => keyLed(lighting, key, i, cycles));
+const effectWith = (patch) => controlsToLighting({ ...defaultControls(), color1: [1, 2, 3], color2: [4, 5, 6], ...patch });
+
+test("the preview plays every effect with a speed, faster to the right of the slider", () => {
+  for (const { id, speeds } of EFFECTS) {
+    const rate = (speed) => cyclesPerSecond(effectWith({ effect: id, speed }));
+    if (!speeds) assert.equal(rate(1), 0, id);
+    else if (id !== "reactive") assert.ok(rate(1) > rate(speeds), id);
+    if (speeds) assert.notDeepEqual(deckAt(effectWith({ effect: id }), 0.3), deckAt(effectWith({ effect: id }), 4.8), id);
+  }
+});
+
+test("breathing lights the whole deck, one colour per breath", () => {
+  const dual = effectWith({ effect: "breathing", colorMode: "Dual" });
+  assert.deepEqual(new Set(deckAt(dual, 0)), new Set([null]));
+  assert.deepEqual(new Set(deckAt(dual, 0.5)), new Set(["rgb(1 2 3)"]));
+  assert.deepEqual(new Set(deckAt(dual, 1.5)), new Set(["rgb(4 5 6)"]));
+});
+
+test("the wave moves in its direction", () => {
+  const key = (col) => ({ id: "", col, w: 1 });
+  const wave = (direction) => effectWith({ effect: "wave", direction });
+  const step = 1 / 15;
+  assert.equal(keyLed(wave("LeftToRight"), key(5), 0, step), keyLed(wave("LeftToRight"), key(4), 0, 0));
+  assert.equal(keyLed(wave("RightToLeft"), key(4), 0, step), keyLed(wave("RightToLeft"), key(5), 0, 0));
+});
+
+test("reactive types razer-kit and Return, goes dark, then starts again", () => {
+  const text = [..."RAZER-KIT", "Enter"];
+  for (const name of ["us-ansi-60", "iso-60"]) {
+    const keys = readLayout(name);
+    for (const speed of [1, 2, 3, 4]) {
+      const deck = (cycles) => deckAt(effectWith({ effect: "reactive", speed }), cycles, keys);
+      const pressed = (press) => keys[deck(press).indexOf("rgb(1 2 3)")]?.label;
+      assert.deepEqual(text.map((_, press) => pressed(press)), text, name);
+      let press = text.length;
+      while (press < 100 && deck(press).some(Boolean)) press++;
+      while (press < 100 && !pressed(press)) press++;
+      assert.deepEqual(text.map((_, i) => pressed(press + i)), text, `${name} again`);
+    }
+  }
+});
+
+test("reactive fades longer when slow", () => {
+  const lit = (speed) => deckAt(effectWith({ effect: "reactive", speed }), 4.5).filter(Boolean).length;
+  assert.ok(lit(4) > lit(1));
+});
+
+test("starlight lights some keys, never all of them", () => {
+  for (const colorMode of ["Single", "Dual", "Random"]) {
+    const deck = deckAt(effectWith({ effect: "starlight", colorMode }), 7.5);
+    assert.ok(deck.some(Boolean) && !deck.every(Boolean), colorMode);
+  }
 });
 
 test("the halo is off when no key is lit", () => {
@@ -96,5 +163,5 @@ test("a new device profile starts from the last known state", () => {
   });
   assert.deepEqual([profile.lighting, profile.brightness, profile.dpi_x, profile.dpi_y], [{ type: "none" }, 12, 800, 900]);
   assert.equal(profile.hypershift_key, null);
-  assert.deepEqual(defaultDeviceProfile(599).lighting, { type: "spectrum" });
+  assert.deepEqual(defaultDeviceProfile(599).lighting, { type: "spectrum", speed: 2 });
 });

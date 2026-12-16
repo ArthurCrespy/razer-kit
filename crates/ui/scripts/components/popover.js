@@ -4,21 +4,20 @@ let open = null;
  * Show `content` in a floating panel under `anchor`, closed by Escape, an
  * outside press, a second call for the same anchor or the returned function.
  */
-export function openPopover(anchor, content, { align = "start", onClose = () => {} } = {}) {
+export function openPopover(anchor, content, { className = "", onClose = () => {} } = {}) {
   if (open?.anchor === anchor) {
     open.close();
     return () => {};
   }
   const panel = document.createElement("div");
-  panel.className = "rk-popover app-popover";
+  panel.className = `rk-popover app-popover ${className}`;
   panel.append(content);
   document.body.appendChild(panel);
 
   const rect = anchor.getBoundingClientRect();
-  const left = align === "end" ? rect.right - panel.offsetWidth : rect.left;
   const below = rect.bottom + 6;
   const fits = below + panel.offsetHeight <= window.innerHeight;
-  panel.style.left = `${Math.max(8, Math.min(left, window.innerWidth - panel.offsetWidth - 8))}px`;
+  panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8))}px`;
   panel.style.top = `${fits ? below : Math.max(8, rect.top - panel.offsetHeight - 6)}px`;
 
   const close = () => {

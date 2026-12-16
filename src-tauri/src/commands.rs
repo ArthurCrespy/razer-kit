@@ -8,7 +8,7 @@ use uuid::Uuid;
 use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
 use razer_kit_core::features::lighting::{led_zones, LightingEffect, LightingEngine};
-use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
+use razer_kit_core::hid::packet_log::{Channel, HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::links::Link;
 use razer_kit_core::profile::transfer::{
@@ -27,6 +27,9 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::animator::Animator;
+use crate::brightness::BrightnessWatch;
+use crate::release::Previews;
 use crate::util::now_iso;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +159,9 @@ pub struct AppState {
     pub profiles: Mutex<Vec<Profile>>,
     pub settings: Mutex<Settings>,
     pub device_states: Mutex<DeviceStore>,
+    pub animator: Animator,
+    pub previews: Previews,
+    pub brightness_watch: BrightnessWatch,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -197,6 +203,9 @@ impl AppState {
             profiles: Mutex::new(profiles),
             settings: Mutex::new(settings),
             device_states: Mutex::new(device_states),
+            animator: Animator::default(),
+            previews: Previews::default(),
+            brightness_watch: BrightnessWatch::default(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             macro_recorder: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -357,7 +366,7 @@ pub(crate) fn record_lighting(
     lighting: LightingEffect,
 ) -> Result<(), String> {
     let stored = update_device_state(state, pid, |ds| ds.last_lighting = Some(lighting.clone()));
-    let profiled = update_active_profile_device(state, pid, |dp| dp.lighting = lighting);
+    let profiled = update_active_profile_device(state, pid, |dp| dp.set_lighting(lighting));
     stored.and(profiled)
 }
 
@@ -378,7 +387,7 @@ fn device_type_str(t: DeviceType) -> &'static str {
 /// Run a closure with the `RazerDevice` for `pid`, opening and caching it on
 /// first use. The closure runs under the open-devices lock, serializing all
 /// commands to a given device
-fn with_device<F, R>(state: &AppState, pid: u16, f: F) -> Result<R, RazerError>
+pub(crate) fn with_device<F, R>(state: &AppState, pid: u16, f: F) -> Result<R, RazerError>
 where
     F: FnOnce(&RazerDevice) -> Result<R, RazerError>,
 {
@@ -417,12 +426,41 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
             }
         }
     }
-    ProfileManager::apply_profile(profile, |pid| open.get(&pid))
+    let applied = ProfileManager::apply_profile(profile, |pid| open.get(&pid))?;
+    for pid in &applied {
+        if let (Some(device), Some(dp)) = (open.get(pid), profile.devices.get(pid)) {
+            state.animator.show(device, &dp.lighting);
+            state.previews.forget(*pid);
+            state.brightness_watch.forget(*pid);
+        }
+    }
+    Ok(applied)
 }
 
-/// Send `lighting` to every LED zone of `pid`; a non-persistent effect is a
-/// preview (NOSTORE).
+/// Show `lighting` on `pid`; a non-persistent effect is a preview (NOSTORE).
+/// The firmware version of an effect the app renders is only sent to be stored,
+/// for when the app is not running.
 pub(crate) fn apply_lighting(
+    state: &AppState,
+    pid: u16,
+    lighting: &LightingEffect,
+    persistent: bool,
+) -> Result<(), RazerError> {
+    if !persistent {
+        state.previews.mark(pid);
+    }
+    let zones = led_zones_for(state, pid);
+    with_device(state, pid, |device| {
+        if persistent || !Animator::renders(device, lighting) {
+            send_to_zones(device, &zones, lighting, persistent)?;
+        }
+        state.animator.show(device, lighting);
+        Ok(())
+    })
+}
+
+/// Send the firmware version of `lighting` to every LED zone of `pid`.
+pub(crate) fn send_effect(
     state: &AppState,
     pid: u16,
     lighting: &LightingEffect,
@@ -430,15 +468,45 @@ pub(crate) fn apply_lighting(
 ) -> Result<(), RazerError> {
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
+        send_to_zones(device, &zones, lighting, persistent)
+    })
+}
+
+/// Send the brightness `level` to every LED zone of `pid`.
+pub(crate) fn send_brightness(
+    state: &AppState,
+    pid: u16,
+    level: u8,
+    persistent: bool,
+) -> Result<(), RazerError> {
+    let zones = led_zones_for(state, pid);
+    with_device(state, pid, |device| {
+        state.brightness_watch.forget(pid);
         for &led in &zones {
             if persistent {
-                LightingEngine::apply_effect(device, lighting, led)?;
+                LightingEngine::set_brightness(device, led, level)?;
             } else {
-                LightingEngine::preview_effect(device, lighting, led)?;
+                LightingEngine::preview_brightness(device, led, level)?;
             }
         }
         Ok(())
     })
+}
+
+fn send_to_zones(
+    device: &RazerDevice,
+    zones: &[u8],
+    lighting: &LightingEffect,
+    persistent: bool,
+) -> Result<(), RazerError> {
+    for &led in zones {
+        if persistent {
+            LightingEngine::apply_effect(device, lighting, led)?;
+        } else {
+            LightingEngine::preview_effect(device, lighting, led)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn auto_restore_profile(state: &AppState) {
@@ -509,8 +577,12 @@ pub(crate) fn apply_on_connect(state: &AppState, pid: u16) {
     let Some(device) = open.get(&pid) else {
         return;
     };
+    state.brightness_watch.forget(pid);
     match ProfileManager::apply_device_profile(device, dp) {
-        Ok(()) => log::info!("apply-on-connect: applied active profile to 0x{pid:04X}"),
+        Ok(()) => {
+            state.animator.show(device, &dp.lighting);
+            log::info!("apply-on-connect: applied active profile to 0x{pid:04X}");
+        }
         Err(e) => log::warn!("apply-on-connect: 0x{pid:04X} failed: {e}"),
     }
 }
@@ -714,17 +786,10 @@ pub fn set_brightness(
     persistent: Option<bool>,
 ) -> Result<(), String> {
     let persistent = persistent.unwrap_or(true);
-    let zones = led_zones_for(&state, pid);
-    to_string_err(with_device(&state, pid, |device| {
-        for &led in &zones {
-            if persistent {
-                LightingEngine::set_brightness(device, led, level)?;
-            } else {
-                LightingEngine::preview_brightness(device, led, level)?;
-            }
-        }
-        Ok(())
-    }))?;
+    if !persistent {
+        state.previews.mark(pid);
+    }
+    to_string_err(send_brightness(&state, pid, level, persistent))?;
     if persistent {
         record_brightness(&state, pid, level)?;
         emit_device_state_changed(&app, &state, pid);
@@ -732,12 +797,15 @@ pub fn set_brightness(
     Ok(())
 }
 
-#[tauri::command]
-pub fn get_brightness(state: State<'_, AppState>, pid: u16) -> Result<u8, String> {
+/// The brightness of `pid` when its own keys changed it since the last call.
+/// Async: polled, so it must not hold up the main thread.
+#[tauri::command(async)]
+pub fn read_brightness_change(state: State<'_, AppState>, pid: u16) -> Result<Option<u8>, String> {
     let zones = led_zones_for(&state, pid);
     let led = zones.first().copied().unwrap_or(BACKLIGHT_LED);
     to_string_err(with_device(&state, pid, |device| {
-        LightingEngine::get_brightness(device, led)
+        let level = LightingEngine::get_brightness(device, led)?;
+        Ok(state.brightness_watch.observe(pid, level))
     }))
 }
 
@@ -899,8 +967,8 @@ pub fn update_settings(
 }
 
 #[tauri::command]
-pub fn get_hid_log() -> Vec<HidLogEntry> {
-    HID_LOG.entries()
+pub fn get_hid_log(channel: Channel) -> Vec<HidLogEntry> {
+    HID_LOG.entries(channel)
 }
 
 #[derive(Debug, Clone, Serialize)]

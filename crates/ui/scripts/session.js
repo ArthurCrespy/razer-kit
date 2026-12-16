@@ -5,10 +5,10 @@
 import { api, reportError } from "./api.js";
 import { confirmDialog, promptDialog } from "./components/dialog.js";
 import { state } from "./state.js";
-import { debounce } from "./utils/debounce.js";
 import { createDraft } from "./utils/draft.js";
 import { newId } from "./utils/id.js";
-import { defaultDeviceProfile } from "./utils/lighting.js";
+import { sendLatest } from "./utils/latest.js";
+import { defaultDeviceProfile, lightingPatch } from "./utils/lighting.js";
 
 export const draft = createDraft();
 
@@ -86,16 +86,15 @@ export async function refreshProfiles() {
 
 // ─── Live preview ─────────────────────────────────────────────────────────────
 
-const previewLighting = debounce((pid, lighting) => {
-  api.setLighting(pid, lighting, false).catch(reportError);
-}, 50);
+const previewLighting = sendLatest((pid, lighting) => api.setLighting(pid, lighting, false), reportError);
 
-const previewBrightness = debounce((pid, level) => {
-  api.setBrightness(pid, level, false).catch(reportError);
-}, 50);
+const previewBrightness = sendLatest((pid, level) => api.setBrightness(pid, level, false), reportError);
+
+/** Wait for the previews to end, so that none lands after what is sent next. */
+const stopPreviews = () => Promise.all([previewLighting.cancel(), previewBrightness.cancel()]);
 
 export function editLighting(lighting) {
-  draft.update({ lighting });
+  draft.update(lightingPatch(draft.get(), lighting));
   if (isLive()) previewLighting(currentPid(), lighting);
 }
 
@@ -104,7 +103,28 @@ export function editBrightness(brightness) {
   if (isLive()) previewBrightness(currentPid(), brightness);
 }
 
-function discardDraft() {
+let reading = false;
+
+/** Follow the brightness keys of the keyboard, as an edit that is already on the hardware. */
+export async function followBrightnessKeys() {
+  const pid = currentPid();
+  if (reading || !isLive() || !isKeyboard(pid) || !draft.get()) return;
+  reading = true;
+  const before = draft.get().brightness;
+  try {
+    const brightness = await api.readBrightnessChange(pid);
+    // The slider may have moved, or the page changed, during the read.
+    const current = pid === currentPid() && isLive() && draft.get()?.brightness === before;
+    if (brightness != null && current) draft.update({ brightness });
+  } catch (err) {
+    console.debug("brightness read failed", err);
+  } finally {
+    reading = false;
+  }
+}
+
+/** Go back to the stored profile, on the hardware too when it shows the edits. */
+export function discardDraft() {
   const live = isLive();
   reloadDraft();
   const stored = draft.get();
@@ -150,6 +170,7 @@ export async function editProfile(profileId, pid) {
 export async function applyProfile(profileId) {
   if (!(await confirmDiscard())) return;
   try {
+    await stopPreviews();
     await api.applyProfile(profileId);
     state.set("activeProfileId", profileId);
     state.set("editingProfileId", null);
@@ -178,6 +199,7 @@ export async function createProfile() {
   try {
     await storeProfile({ id, name, created_at: new Date().toISOString(), devices });
     if (first) {
+      await stopPreviews();
       await api.applyProfile(id);
       state.set("activeProfileId", id);
       reloadDraft();
@@ -190,12 +212,11 @@ export async function createProfile() {
 }
 
 export async function saveToDevice() {
-  previewLighting.cancel();
-  previewBrightness.cancel();
   const pid = currentPid();
   const profile = currentProfile();
   const edited = JSON.parse(JSON.stringify(draft.get()));
   try {
+    await stopPreviews();
     if (profile) {
       await storeProfile({ ...profile, devices: { ...profile.devices, [pid]: edited } });
       await api.applyProfile(profile.id);

@@ -26,6 +26,7 @@ export const api = {
   getBattery:(pid) => invoke("get_battery", { pid }),
   setLighting: (pid, lighting, persistent = true) => invoke("set_lighting", { pid, lighting, persistent }),
   setBrightness: (pid, level, persistent = true) => invoke("set_brightness", { pid, level, persistent }),
+  readBrightnessChange: (pid) => invoke("read_brightness_change", { pid }),
 
   getProfiles: () => invoke("get_profiles"),
   saveProfile: (profile) => invoke("save_profile", { profile }),
@@ -42,7 +43,7 @@ export const api = {
   getLaunchAtLogin: () => invoke("get_launch_at_login"),
   setLaunchAtLogin: (enabled) => invoke("set_launch_at_login", { enabled }),
   revealConfigDir: () => invoke("reveal_config_dir"),
-  getHidLog: () => invoke("get_hid_log"),
+  getHidLog: (channel) => invoke("get_hid_log", { channel }),
 
   startMacroRecording: () => invoke("start_macro_recording"),
   stopMacroRecording: () => invoke("stop_macro_recording"),

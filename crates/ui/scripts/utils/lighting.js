@@ -6,9 +6,9 @@
 
 export const EFFECTS = [
   { id: "static", label: "Static", color: true },
-  { id: "breathing", label: "Breathing", color: true, colorMode: true },
-  { id: "wave", label: "Wave", direction: true },
-  { id: "spectrum", label: "Spectrum" },
+  { id: "breathing", label: "Breathing", color: true, colorMode: true, speeds: 4 },
+  { id: "wave", label: "Wave", direction: true, speeds: 4 },
+  { id: "spectrum", label: "Spectrum", speeds: 4 },
   { id: "reactive", label: "Reactive", color: true, speeds: 4 },
   { id: "starlight", label: "Starlight", color: true, colorMode: true, speeds: 3 },
   { id: "custom", label: "Custom", color: true, paint: true },
@@ -24,9 +24,7 @@ export const SWATCHES = [
   { name: "White", rgb: [242, 242, 242] },
 ];
 
-export const DEFAULT_LIGHTING = Object.freeze({ type: "spectrum" });
-
-const MIN_BRIGHTNESS = 10;
+export const DEFAULT_LIGHTING = Object.freeze({ type: "spectrum", speed: 2 });
 
 export const effectById = (id) => EFFECTS.find((e) => e.id === id) ?? EFFECTS[0];
 
@@ -49,7 +47,7 @@ export function controlsToLighting(c) {
     case "static":
       return { type: "static", r, g, b };
     case "breathing":
-      return { type: "breathing", mode: c.colorMode, r1: r, g1: g, b1: b, r2, g2, b2 };
+      return { type: "breathing", mode: c.colorMode, speed, r1: r, g1: g, b1: b, r2, g2, b2 };
     case "wave":
       return { type: "wave", direction: c.direction, speed };
     case "reactive":
@@ -61,7 +59,7 @@ export function controlsToLighting(c) {
     case "none":
       return { type: "none" };
     default:
-      return { ...DEFAULT_LIGHTING };
+      return { type: "spectrum", speed };
   }
 }
 
@@ -79,11 +77,22 @@ export function lightingToControls(l) {
   return out;
 }
 
+/** `DeviceProfile` fields to change for a new effect: the painted keys of a custom one are never lost. */
+export function lightingPatch(profile, lighting) {
+  if (lighting.type === "custom") return { lighting, custom_keys: [] };
+  const { lighting: previous, custom_keys: kept = [] } = profile;
+  return { lighting, custom_keys: previous.type === "custom" ? previous.keys : kept };
+}
+
+/** Controls of a `DeviceProfile`, its painted keys included whatever its effect. */
+export const profileToControls = (profile) =>
+  ({ ...defaultControls(), keys: profile?.custom_keys ?? [], ...lightingToControls(profile?.lighting) });
+
 /** The device counts speed from 1 (fast) up to 3 or 4 (slow); the slider goes the other way. */
 export const speedToSlider = (speed, speeds) => speeds + 1 - Math.min(speed, speeds);
 export const sliderToSpeed = (value, speeds) => speeds + 1 - value;
 
-export const levelToPercent = (level) => Math.max(MIN_BRIGHTNESS, Math.round((level / 255) * 100));
+export const levelToPercent = (level) => Math.round((level / 255) * 100);
 export const percentToLevel = (percent) => Math.round((percent / 100) * 255);
 
 export const rgbToHex = (rgb) =>
@@ -109,6 +118,7 @@ export function defaultDeviceProfile(pid, ds = null) {
   return {
     pid,
     lighting: ds?.last_lighting ?? { ...DEFAULT_LIGHTING },
+    custom_keys: [],
     brightness: ds?.last_brightness ?? 255,
     dpi_x: dpiX,
     dpi_y: dpiY,

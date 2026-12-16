@@ -1,7 +1,7 @@
 import { api, reportError } from "../api.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
 import {
-  editorActions, noProfileHtml, pageHeaderHtml, profilePickerHtml, saveButtonHtml,
+  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { icon } from "../icons.js";
 import { currentPid, currentProfile, draft, isKeyboard } from "../session.js";
@@ -168,7 +168,7 @@ export function mountRemap(root) {
   }
 
   function render() {
-    const header = pageHeaderHtml("Remap", profilePickerHtml() + saveButtonHtml());
+    const header = pageHeaderHtml("Remap", draftButtonsHtml());
     if (!currentProfile()) {
       setHtml(root, header + noProfileHtml("Mappings are saved in a profile. Create one to remap keys."));
       return;
@@ -284,8 +284,17 @@ export function mountRemap(root) {
     root.querySelector('[data-action="apply"]').disabled = !canApply();
   });
 
+  const shown = () => [mappings(), macros(), holdKey()];
+  let last = draft.get() ? shown() : [];
   const unsubscribe = draft.subscribe(() => {
     if (!draft.get()) return;
+    const previous = last;
+    last = shown();
+    // Something else changed, like the brightness: keep the mapping being edited.
+    if (last.every((value, i) => value === previous[i])) {
+      syncDraftButtons(root);
+      return;
+    }
     if (target.source === holdKey()) {
       target = { ...target, source: layoutKeys().map((k) => toKeyCode(k.id)).find((k) => k && k !== holdKey()) };
     }

@@ -23,14 +23,6 @@ test("updates make the draft dirty until they are undone", () => {
   assert.equal(draft.isDirty(), false);
 });
 
-test("discard restores the stored profile", () => {
-  const draft = createDraft();
-  draft.load(stored());
-  draft.update({ lighting: { type: "none" } });
-  draft.discard();
-  assert.deepEqual(draft.get(), stored());
-});
-
 test("edits made while saving stay dirty", () => {
   const draft = createDraft();
   draft.load(stored());
@@ -49,7 +41,7 @@ test("subscribers are told about every change until they leave", () => {
   draft.load(stored());
   draft.update({ brightness: 10 });
   leave();
-  draft.discard();
+  draft.update({ brightness: 20 });
   assert.deepEqual(seen, [255, 10]);
 });
 

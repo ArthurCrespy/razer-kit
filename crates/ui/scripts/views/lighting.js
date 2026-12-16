@@ -1,20 +1,22 @@
 import { createColorPicker } from "../components/color-picker.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
 import {
-  editorActions, pageHeaderHtml, profilePickerHtml, saveButtonHtml, syncSaveButton,
+  draftButtonsHtml, editorActions, pageHeaderHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { openPopover } from "../components/popover.js";
 import { icon } from "../icons.js";
 import { currentPid, draft, editBrightness, editLighting, isKeyboard } from "../session.js";
 import { onAction, pressed, setHtml } from "../utils/dom.js";
 import {
-  controlsToLighting, defaultControls, effectById, EFFECTS, levelToPercent, lightingToControls,
-  percentToLevel, rgbToHex, sliderToSpeed, speedToSlider, SWATCHES, swatchName,
+  controlsToLighting, effectById, EFFECTS, levelToPercent, percentToLevel, profileToControls, rgbToHex,
+  sliderToSpeed, speedToSlider, SWATCHES, swatchName,
 } from "../utils/lighting.js";
-import { haloColor, keyLed } from "../utils/preview.js";
+import { cyclesPerSecond, haloColor, haloMoves, keyLed } from "../utils/preview.js";
 
 const COLOR_MODES = ["Single", "Dual", "Random"];
 const DIRECTIONS = [["LeftToRight", "Left to right"], ["RightToLeft", "Right to left"]];
+
+const FRAME_MS = 33;
 
 const ledAt = (keys, led) => keys.find((k) => k.row === led[0] && k.col === led[1]);
 const sameColor = (led, [r, g, b]) => led != null && led.r === r && led.g === g && led.b === b;
@@ -28,14 +30,13 @@ export function paintKey(keys, led, rgb) {
 }
 
 export function mountLighting(root) {
-  let controls = readControls();
+  let controls = profileToControls(draft.get());
   let slot = "color1";
   let stroke = null;
   let editing = false;
-
-  function readControls() {
-    return { ...defaultControls(), ...lightingToControls(draft.get()?.lighting) };
-  }
+  let cycles = 0;
+  let lastFrame = null;
+  let frameRequest = null;
 
   const effect = () => effectById(controls.effect);
   const brightness = () => levelToPercent(draft.get().brightness);
@@ -47,20 +48,20 @@ export function mountLighting(root) {
     editing = true;
     editLighting(controlsToLighting(controls));
     editing = false;
-    syncSaveButton(root);
+    syncDraftButtons(root);
   }
 
   // ─── Markup ────────────────────────────────────────────────────────────────
 
   function deckStyle() {
-    const halo = haloColor(draft.get().lighting);
+    const halo = haloColor(draft.get().lighting, cycles);
     const shadow = halo ? `box-shadow: 0 40px 90px -40px color-mix(in srgb, ${halo} 70%, transparent);` : "";
     return `filter: saturate(${(0.3 + brightness() / 120).toFixed(2)}); ${shadow}`;
   }
 
   function describeKey(key) {
     const { lighting } = draft.get();
-    const led = keyLed(lighting, key, key.index);
+    const led = keyLed(lighting, key, key.index, cycles);
     if (!effect().paint) return { led };
     const lit = ledAt(lighting.keys, key.led);
     return { led, aria: `${keyName(key)}, ${lit ? rgbToHex([lit.r, lit.g, lit.b]) : "off"}` };
@@ -118,11 +119,12 @@ export function mountLighting(root) {
 
   function speedHtml() {
     const { speeds } = effect();
-    const value = speeds ? speedToSlider(controls.speed, speeds) : 1;
+    if (!speeds) return "";
+    const value = speedToSlider(controls.speed, speeds);
     return `
       <label class="rk-slider">
-        <span class="rk-slider-head">Speed <span class="rk-slider-value" data-speed>${speeds ? value : "—"}</span></span>
-        <input type="range" min="1" max="${speeds ?? 4}" value="${value}" data-input="speed" data-focus="speed"${speeds ? "" : " disabled"}>
+        <span class="rk-slider-head">Speed <span class="rk-slider-value" data-speed>${value}</span></span>
+        <input type="range" min="1" max="${speeds}" value="${value}" data-input="speed" data-focus="speed">
       </label>
     `;
   }
@@ -156,7 +158,7 @@ export function mountLighting(root) {
   function render() {
     const keyboard = isKeyboard(currentPid());
     setHtml(root, `
-      ${pageHeaderHtml("Lighting", profilePickerHtml() + saveButtonHtml())}
+      ${pageHeaderHtml("Lighting", draftButtonsHtml())}
       ${keyboard ? `<section class="rk-card app-hero" aria-label="Live preview" data-preview>${previewHtml()}</section>` : ""}
       <div class="app-lighting-cards">
         <section class="rk-card app-card-tight">
@@ -176,6 +178,26 @@ export function mountLighting(root) {
   function renderPreview() {
     const preview = root.querySelector("[data-preview]");
     if (preview) setHtml(preview, previewHtml());
+  }
+
+  // ─── Animation ─────────────────────────────────────────────────────────────
+
+  function drawFrame(now) {
+    frameRequest = requestAnimationFrame(drawFrame);
+    if (lastFrame != null && now - lastFrame < FRAME_MS) return;
+    const seconds = lastFrame == null ? 0 : Math.min((now - lastFrame) / 1000, 1);
+    lastFrame = now;
+    const lighting = draft.get()?.lighting;
+    const deck = root.querySelector(".rk-deck");
+    if (!deck || !lighting || !cyclesPerSecond(lighting)) return;
+    cycles += seconds * cyclesPerSecond(lighting);
+    const elements = deck.querySelectorAll("[data-key]");
+    layoutKeys().forEach((key, i) => {
+      const led = keyLed(lighting, key, key.index, cycles);
+      if (led) elements[i]?.style.setProperty("--led", led);
+      else elements[i]?.style.removeProperty("--led");
+    });
+    if (haloMoves(lighting)) deck.style.cssText = deckStyle();
   }
 
   // ─── Interaction ───────────────────────────────────────────────────────────
@@ -199,7 +221,10 @@ export function mountLighting(root) {
 
   onAction(root, {
     ...editorActions,
-    effect: (el) => change({ effect: el.dataset.value }),
+    effect: (el) => {
+      if (el.dataset.value !== controls.effect) cycles = 0;
+      change({ effect: el.dataset.value });
+    },
     "color-mode": (el) => change({ colorMode: el.dataset.value }),
     direction: (el) => change({ direction: el.dataset.value }),
     slot: (el) => {
@@ -223,7 +248,7 @@ export function mountLighting(root) {
       root.querySelector("[data-brightness]").textContent = `${value}%`;
       const deck = root.querySelector(".rk-deck");
       if (deck) deck.style.cssText = deckStyle();
-      syncSaveButton(root);
+      syncDraftButtons(root);
     } else if (event.target.dataset.input === "speed") {
       commit({ speed: sliderToSpeed(value, effect().speeds) });
       root.querySelector("[data-speed]").textContent = value;
@@ -274,15 +299,17 @@ export function mountLighting(root) {
 
   const unsubscribe = draft.subscribe(() => {
     if (editing || !draft.get()) return;
-    controls = readControls();
+    controls = profileToControls(draft.get());
     render();
   });
 
   render();
+  frameRequest = requestAnimationFrame(drawFrame);
   return {
     render,
     destroy() {
       unsubscribe();
+      cancelAnimationFrame(frameRequest);
       window.removeEventListener("pointerup", endStroke);
       window.removeEventListener("pointercancel", endStroke);
     },

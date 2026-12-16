@@ -1,5 +1,5 @@
 use razer_kit_core::features::frame::{KeyboardFrame, RgbColor, FRAME_COLS, FRAME_ROWS};
-use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection};
+use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection, DEFAULT_SPEED};
 use razer_kit_core::protocol::command::{BACKLIGHT_LED, VARSTORE};
 
 fn crc_valid(buf: &[u8; 90]) -> bool {
@@ -31,6 +31,7 @@ fn effect_static_to_packet_matches_raw_command() {
 fn effect_breathing_dual_encodes_both_colours() {
     let effect = LightingEffect::Breathing {
         mode: ColorMode::Dual,
+        speed: 2,
         r1: 0xAA,
         g1: 0xBB,
         b1: 0xCC,
@@ -50,16 +51,49 @@ fn effect_breathing_dual_encodes_both_colours() {
 fn effect_wave_encodes_direction_and_speed() {
     let effect = LightingEffect::Wave {
         direction: WaveDirection::RightToLeft,
-        speed: 0x20,
+        speed: 2,
     };
     let buf = effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize();
     assert_eq!(buf[10], 0x04, "effect type = wave");
     assert_eq!(buf[11], 0x02, "direction = right-to-left");
-    assert_eq!(
-        buf[12], 0x28,
-        "speed is fixed, the speed argument is ignored"
-    );
+    assert_eq!(buf[12], 0x28, "default speed");
     assert!(crc_valid(&buf));
+}
+
+#[test]
+fn effect_wave_speed_byte_grows_as_the_wave_slows_down() {
+    let byte = |speed| {
+        let effect = LightingEffect::Wave {
+            direction: WaveDirection::LeftToRight,
+            speed,
+        };
+        effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize()[12]
+    };
+    assert!((1..4).all(|speed| byte(speed) < byte(speed + 1)));
+    assert_eq!(byte(0), byte(1));
+    assert_eq!(byte(255), byte(4));
+}
+
+#[test]
+fn effects_saved_without_a_speed_load_with_the_default_one() {
+    let spectrum: LightingEffect = serde_json::from_str(r#"{"type":"spectrum"}"#).unwrap();
+    assert_eq!(
+        spectrum,
+        LightingEffect::Spectrum {
+            speed: DEFAULT_SPEED
+        }
+    );
+    let breathing: LightingEffect = serde_json::from_str(
+        r#"{"type":"breathing","mode":"Single","r1":1,"g1":2,"b1":3,"r2":0,"g2":0,"b2":0}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        breathing,
+        LightingEffect::Breathing {
+            speed: DEFAULT_SPEED,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -70,7 +104,7 @@ fn effect_none_and_spectrum_have_fixed_payload() {
     assert_eq!(none[10], 0x00);
     assert!(crc_valid(&none));
 
-    let spectrum = LightingEffect::Spectrum
+    let spectrum = LightingEffect::Spectrum { speed: 2 }
         .to_packet(VARSTORE, BACKLIGHT_LED)
         .serialize();
     assert_eq!(spectrum[10], 0x03);

@@ -1,4 +1,7 @@
+pub mod animator;
+pub mod brightness;
 pub mod commands;
+pub mod release;
 pub mod tray;
 pub mod util;
 
@@ -47,6 +50,7 @@ pub fn run() {
             tray::create_tray(app)?;
             let state = app.state::<AppState>();
             commands::auto_restore_profile(&state);
+            animator::spawn(app.handle().clone());
             spawn_hotplug(app.handle());
             let (start_minimized, show_in_menu_bar) = {
                 let settings = state.settings.lock().unwrap();
@@ -72,7 +76,7 @@ pub fn run() {
             commands::get_device_info,
             commands::set_lighting,
             commands::set_brightness,
-            commands::get_brightness,
+            commands::read_brightness_change,
             commands::get_profiles,
             commands::save_profile,
             commands::apply_profile,
@@ -107,11 +111,12 @@ pub fn run() {
         .expect("error while building razer-kit")
         .run(|app, event| {
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = event {
+            if let tauri::RunEvent::Reopen { .. } = &event {
                 tray::show_main_window(app);
             }
-            #[cfg(not(target_os = "macos"))]
-            let _ = (app, event);
+            if let tauri::RunEvent::Exit = event {
+                release::release_devices(&app.state::<AppState>());
+            }
         });
 }
 
@@ -214,6 +219,9 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                     tray::refresh(&app_for_state);
                 }
                 DeviceEvent::Disconnected(pid) => {
+                    app_state.animator.forget(pid);
+                    app_state.previews.forget(pid);
+                    app_state.brightness_watch.forget(pid);
                     // Remove the cached open handle so the next open attempt reopens fresh.
                     app_state.open_devices.lock().unwrap().remove(&pid);
 
