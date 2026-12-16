@@ -8,6 +8,19 @@ use super::profile::{DeviceProfile, Profile};
 
 pub struct ProfileManager;
 
+/// The `DeviceProfile` to apply to a device that just connected: only when
+/// `apply_on_connect` is on and the active profile contains that pid.
+pub fn profile_to_apply_on_connect(
+    apply_on_connect: bool,
+    active: Option<&Profile>,
+    pid: u16,
+) -> Option<&DeviceProfile> {
+    if !apply_on_connect {
+        return None;
+    }
+    active?.devices.get(&pid)
+}
+
 impl ProfileManager {
     /// Create a new profile seeded with one device's defaults.
     pub fn new_with_device(name: impl Into<String>, pid: u16) -> Profile {
@@ -65,5 +78,38 @@ impl ProfileManager {
             Some(e) if applied.is_empty() => Err(e),
             _ => Ok(applied),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile_with(pid: u16) -> Profile {
+        ProfileManager::new_with_device("test", pid)
+    }
+
+    #[test]
+    fn applies_when_enabled_and_pid_in_active_profile() {
+        let profile = profile_with(0x0257);
+        let dp = profile_to_apply_on_connect(true, Some(&profile), 0x0257).unwrap();
+        assert_eq!(dp.pid, 0x0257);
+    }
+
+    #[test]
+    fn skips_when_disabled() {
+        let profile = profile_with(0x0257);
+        assert!(profile_to_apply_on_connect(false, Some(&profile), 0x0257).is_none());
+    }
+
+    #[test]
+    fn skips_when_pid_not_in_profile() {
+        let profile = profile_with(0x0257);
+        assert!(profile_to_apply_on_connect(true, Some(&profile), 0x00C0).is_none());
+    }
+
+    #[test]
+    fn skips_without_active_profile() {
+        assert!(profile_to_apply_on_connect(true, None, 0x0257).is_none());
     }
 }

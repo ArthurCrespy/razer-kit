@@ -12,6 +12,7 @@ log = { workspace = true }
 dirs = { workspace = true }
 hidapi = { workspace = true }
 uuid = { workspace = true }
+zip = { version = "9", default-features = false }
 
 [[test]]
 name = "lighting_tests"

@@ -8,6 +8,7 @@ src-tauri/gen/
 **/*.rs.bk
 .DS_Store
 *.lock
+!Cargo.lock
 *.swp
 *.iml
 .env

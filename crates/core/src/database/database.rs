@@ -71,41 +71,93 @@ mod tests {
     use super::*;
     use crate::database::descriptor::DeviceType;
 
-    #[test]
-    fn loads_bundled_json() {
-        let db = DeviceDatabase::load();
-        assert!(db.supported_pids().len() >= 11);
+    const FIXTURE: &str = r#"{
+        "devices": [
+            {
+                "name": "Test Keyboard",
+                "pids": [
+                    { "pid": "0x0001", "variant": "US" },
+                    { "pid": "0x0002", "variant": "JP" }
+                ],
+                "type": "keyboard",
+                "connection": "wired",
+                "transaction_id": "0x1F",
+                "api": "extended",
+                "wait_us": [100, 200],
+                "quirks": ["RequiresDriverMode"]
+            },
+            {
+                "name": "Test Mouse",
+                "pids": [
+                    { "pid": "0x0003", "variant": "Wired" },
+                    { "pid": "0x0004", "variant": "Wireless" }
+                ],
+                "type": "mouse",
+                "connection": "dual",
+                "transaction_id": "0x1F",
+                "api": "extended",
+                "wait_us": { "wired": [300, 400], "wireless": [500, 600] }
+            }
+        ]
+    }"#;
+
+    fn fixture() -> DeviceDatabase {
+        DeviceDatabase::from_json(FIXTURE).unwrap()
     }
 
     #[test]
-    fn huntsman_mini_us_jp_resolve() {
-        let db = DeviceDatabase::load();
-        let us = db.lookup(0x0257).expect("US PID present");
-        let jp = db.lookup(0x0269).expect("JP PID present");
-        assert_eq!(us.name, "Razer Huntsman Mini");
-        assert_eq!(jp.name, "Razer Huntsman Mini");
-        assert_eq!(us.device_type, DeviceType::Keyboard);
+    fn every_pid_of_a_device_resolves_to_it() {
+        let db = fixture();
+        assert_eq!(db.supported_pids(), [1, 2, 3, 4]);
+        assert_eq!(db.lookup(1).unwrap().name, "Test Keyboard");
+        assert_eq!(db.lookup(2).unwrap().name, "Test Keyboard");
+        assert_eq!(db.lookup(1).unwrap().device_type, DeviceType::Keyboard);
+        assert_eq!(db.lookup(3).unwrap().device_type, DeviceType::Mouse);
     }
 
     #[test]
-    fn viper_v3_pro_wireless_delay() {
-        let db = DeviceDatabase::load();
-        let wired = db.lookup(0x00C0).unwrap();
-        let wireless = db.lookup(0x00C1).unwrap();
-        assert_eq!(wired.wait_us_for(0x00C0), (600, 800));
-        assert_eq!(wireless.wait_us_for(0x00C1), (900, 1000));
+    fn delay_depends_on_the_connection_of_the_pid() {
+        let db = fixture();
+        let delay = |pid| db.lookup(pid).unwrap().wait_us_for(pid);
+        assert_eq!(delay(1), (100, 200));
+        assert_eq!(delay(3), (300, 400));
+        assert_eq!(delay(4), (500, 600));
     }
 
     #[test]
-    fn blackwidow_v4_pro_requires_driver_mode() {
-        let db = DeviceDatabase::load();
-        let d = db.lookup(0x028D).unwrap();
-        assert!(d.has_quirk("RequiresDriverMode"));
+    fn quirks_are_read_and_default_to_none() {
+        let db = fixture();
+        assert!(db.lookup(1).unwrap().has_quirk("RequiresDriverMode"));
+        assert!(!db.lookup(3).unwrap().has_quirk("RequiresDriverMode"));
     }
 
     #[test]
-    fn unknown_pid_returns_none() {
-        let db = DeviceDatabase::load();
+    fn unknown_pid_is_not_supported() {
+        let db = fixture();
         assert!(db.lookup(0xDEAD).is_none());
+        assert!(!db.is_supported(0xDEAD));
+    }
+
+    #[test]
+    fn invalid_json_is_an_error() {
+        assert!(DeviceDatabase::from_json(r#"{"devices":[{"name":"No PID"}]}"#).is_err());
+    }
+
+    #[test]
+    fn bundled_devices_never_share_a_pid() {
+        let file: DevicesFile = serde_json::from_str(DEVICES_JSON).unwrap();
+        let declared: usize = file.devices.iter().map(|d| d.pids.len()).sum();
+        assert!(declared > 0);
+        assert_eq!(DeviceDatabase::load().supported_pids().len(), declared);
+    }
+
+    #[test]
+    fn bundled_devices_have_ordered_delays() {
+        let db = DeviceDatabase::load();
+        for pid in db.supported_pids() {
+            let device = db.lookup(pid).unwrap();
+            let (min, max) = device.wait_us_for(pid);
+            assert!(min <= max, "{} 0x{pid:04X}: {min} > {max}", device.name);
+        }
     }
 }

@@ -6,6 +6,7 @@ use hidapi::HidDevice;
 
 use crate::database::{DeviceDatabase, DeviceDescriptor, DeviceType};
 use crate::error::RazerError;
+use crate::hid::packet_log::{Direction, HID_LOG};
 use crate::protocol::packet::RazerPacket;
 use crate::protocol::response::{RazerResponse, RazerStatus};
 
@@ -84,6 +85,7 @@ impl RazerDevice {
         send_buf[0] = REPORT_ID;
         send_buf[1..].copy_from_slice(&payload);
 
+        HID_LOG.record(Direction::Tx, self.product_id, &payload);
         self.hid
             .send_feature_report(&send_buf)
             .map_err(|e| RazerError::HidError(format!("send_feature_report: {e}")))?;
@@ -98,6 +100,7 @@ impl RazerDevice {
 
         let mut raw = [0u8; 90];
         raw.copy_from_slice(&recv_buf[1..REPORT_LEN]);
+        HID_LOG.record(Direction::Rx, self.product_id, &raw);
         let response_packet = RazerPacket::from_bytes(&raw);
 
         if !response_packet.verify_crc() {

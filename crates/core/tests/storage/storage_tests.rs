@@ -63,6 +63,7 @@ fn settings_round_trip_without_profile_id() {
     let original = Settings {
         active_profile_id: None,
         dont_ask_save_new_device: true,
+        ..Settings::default()
     };
     original.save().expect("save should succeed");
     let loaded = Settings::load().expect("load should succeed");
@@ -80,6 +81,7 @@ fn settings_round_trip_with_profile_id() {
     let original = Settings {
         active_profile_id: Some(id),
         dont_ask_save_new_device: false,
+        ..Settings::default()
     };
     original.save().expect("save should succeed");
     let loaded = Settings::load().expect("load should succeed");
@@ -94,6 +96,7 @@ fn settings_save_overwrites_previous() {
     Settings {
         active_profile_id: Some(id1),
         dont_ask_save_new_device: false,
+        ..Settings::default()
     }
     .save()
     .unwrap();
@@ -102,6 +105,7 @@ fn settings_save_overwrites_previous() {
     Settings {
         active_profile_id: Some(id2),
         dont_ask_save_new_device: true,
+        ..Settings::default()
     }
     .save()
     .unwrap();
@@ -109,6 +113,44 @@ fn settings_save_overwrites_previous() {
     let loaded = Settings::load().unwrap();
     assert_eq!(loaded.active_profile_id, Some(id2));
     assert!(loaded.dont_ask_save_new_device);
+}
+
+#[test]
+fn settings_load_old_file_with_only_active_profile_id() {
+    let _home = TempHome::new("settings-old-file");
+    let id = uuid::Uuid::new_v4();
+    let path = razer_kit_core::storage::settings_path().unwrap();
+    std::fs::write(&path, format!(r#"{{"active_profile_id":"{id}"}}"#)).unwrap();
+    let loaded = Settings::load().expect("old file must load");
+    assert_eq!(
+        loaded,
+        Settings {
+            active_profile_id: Some(id),
+            ..Settings::default()
+        }
+    );
+}
+
+#[test]
+fn settings_patch_and_reset_persist() {
+    let _home = TempHome::new("settings-patch");
+    let id = uuid::Uuid::new_v4();
+    let mut s = Settings {
+        active_profile_id: Some(id),
+        ..Settings::default()
+    };
+    s.apply_patch(&razer_kit_core::storage::settings::SettingsPatch {
+        hid_log: Some(true),
+        ..Default::default()
+    });
+    s.save().unwrap();
+    assert!(Settings::load().unwrap().hid_log);
+
+    s.reset_preferences();
+    s.save().unwrap();
+    let loaded = Settings::load().unwrap();
+    assert!(!loaded.hid_log);
+    assert_eq!(loaded.active_profile_id, Some(id));
 }
 
 // ---------------------------------------------------------------------------

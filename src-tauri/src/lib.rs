@@ -36,18 +36,41 @@ pub fn run() {
     let state = AppState::new().expect("failed to initialise HID subsystem");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(state)
         .setup(|app| {
             tray::create_tray(app)?;
             let state = app.state::<AppState>();
             commands::auto_restore_profile(&state);
             spawn_hotplug(app.handle());
+            let (start_minimized, show_in_menu_bar) = {
+                let settings = state.settings.lock().unwrap();
+                (settings.start_minimized, settings.show_in_menu_bar)
+            };
+            if show_window_on_start(start_minimized, show_in_menu_bar) {
+                tray::show_main_window(app.handle());
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                let hide = state.settings.lock().unwrap().show_in_menu_bar;
+                if hide {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_connected_devices,
             commands::get_device_info,
-            commands::set_lighting_effect,
+            commands::set_lighting,
             commands::set_brightness,
             commands::get_brightness,
             commands::get_profiles,
@@ -55,7 +78,19 @@ pub fn run() {
             commands::apply_profile,
             commands::delete_profile,
             commands::get_settings,
-            commands::set_settings,
+            commands::update_settings,
+            commands::reset_settings,
+            commands::get_hid_log,
+            commands::get_app_info,
+            commands::export_profile,
+            commands::import_profile,
+            commands::export_all_profiles,
+            commands::reveal_config_dir,
+            commands::reveal_profile,
+            commands::pick_application,
+            commands::open_link,
+            commands::get_launch_at_login,
+            commands::set_launch_at_login,
             commands::get_device_state,
             commands::get_all_device_states,
             commands::get_battery,
@@ -67,8 +102,22 @@ pub fn run() {
             commands::check_accessibility_permission,
             commands::open_accessibility_settings,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running razer-kit");
+        .build(tauri::generate_context!())
+        .expect("error while building razer-kit")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show_main_window(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
+}
+
+/// The window starts hidden; it is shown unless the app was asked to start
+/// minimized and the menu bar icon is there to bring it back.
+fn show_window_on_start(start_minimized: bool, show_in_menu_bar: bool) -> bool {
+    !(start_minimized && show_in_menu_bar)
 }
 
 /// Start the background hotplug poller. `DeviceManager::start_polling`
@@ -127,53 +176,73 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                         }
                     };
 
-                    let mut store = app_state.device_states.lock().unwrap();
-                    // Preserve existing last_* fields if the device was already known.
-                    let prev = store.get(pid).cloned();
-                    let new_state = DeviceState {
-                        pid,
-                        name: info.name.clone(),
-                        firmware: fw_str.or(prev.as_ref().and_then(|p| p.firmware.clone())),
-                        serial: serial_str.or(prev.as_ref().and_then(|p| p.serial.clone())),
-                        last_lighting: prev.as_ref().and_then(|p| p.last_lighting.clone()),
-                        last_brightness: prev.as_ref().and_then(|p| p.last_brightness),
-                        last_dpi: prev.as_ref().and_then(|p| p.last_dpi),
-                        last_poll_rate: prev.as_ref().and_then(|p| p.last_poll_rate),
-                        connected: true,
-                        last_seen: util::now_iso(),
-                    };
-                    store.upsert(new_state);
-                    if let Err(e) = store.save() {
-                        log::warn!("hotplug: DeviceStore::save failed: {e}");
-                    }
-                    // Emit device-state-changed.
-                    if let Some(ds) = store.get(pid) {
-                        let dto = commands::DeviceStateDto::from(ds);
-                        drop(store);
-                        if let Err(e) = app_for_state.emit("device-state-changed", dto) {
-                            log::warn!("hotplug: emit device-state-changed failed: {e}");
+                    {
+                        let mut store = app_state.device_states.lock().unwrap();
+                        // Preserve existing last_* fields if the device was already known.
+                        let prev = store.get(pid).cloned();
+                        let new_state = DeviceState {
+                            pid,
+                            name: info.name.clone(),
+                            firmware: fw_str.or(prev.as_ref().and_then(|p| p.firmware.clone())),
+                            serial: serial_str.or(prev.as_ref().and_then(|p| p.serial.clone())),
+                            last_lighting: prev.as_ref().and_then(|p| p.last_lighting.clone()),
+                            last_brightness: prev.as_ref().and_then(|p| p.last_brightness),
+                            last_dpi: prev.as_ref().and_then(|p| p.last_dpi),
+                            last_poll_rate: prev.as_ref().and_then(|p| p.last_poll_rate),
+                            connected: true,
+                            last_seen: util::now_iso(),
+                        };
+                        store.upsert(new_state);
+                        if let Err(e) = store.save() {
+                            log::warn!("hotplug: DeviceStore::save failed: {e}");
+                        }
+                        // Emit device-state-changed.
+                        if let Some(ds) = store.get(pid) {
+                            let dto = commands::DeviceStateDto::from(ds);
+                            drop(store);
+                            if let Err(e) = app_for_state.emit("device-state-changed", dto) {
+                                log::warn!("hotplug: emit device-state-changed failed: {e}");
+                            }
                         }
                     }
+                    commands::apply_on_connect(&app_state, pid);
+                    tray::refresh(&app_for_state);
                 }
                 DeviceEvent::Disconnected(pid) => {
                     // Remove the cached open handle so the next open attempt reopens fresh.
                     app_state.open_devices.lock().unwrap().remove(&pid);
 
-                    let mut store = app_state.device_states.lock().unwrap();
-                    store.set_connected(pid, false, util::now_iso());
-                    if let Err(e) = store.save() {
-                        log::warn!("hotplug: DeviceStore::save failed: {e}");
-                    }
-                    if let Some(ds) = store.get(pid) {
-                        let dto = commands::DeviceStateDto::from(ds);
-                        drop(store);
-                        if let Err(e) = app_for_state.emit("device-state-changed", dto) {
-                            log::warn!("hotplug: emit device-state-changed failed: {e}");
+                    {
+                        let mut store = app_state.device_states.lock().unwrap();
+                        store.set_connected(pid, false, util::now_iso());
+                        if let Err(e) = store.save() {
+                            log::warn!("hotplug: DeviceStore::save failed: {e}");
+                        }
+                        if let Some(ds) = store.get(pid) {
+                            let dto = commands::DeviceStateDto::from(ds);
+                            drop(store);
+                            if let Err(e) = app_for_state.emit("device-state-changed", dto) {
+                                log::warn!("hotplug: emit device-state-changed failed: {e}");
+                            }
                         }
                     }
+                    tray::refresh(&app_for_state);
                 }
             }
         });
     // Keep the poller running for the lifetime of the app
     std::mem::forget(guard);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::show_window_on_start;
+
+    #[test]
+    fn window_hidden_only_when_minimized_with_a_menu_bar_icon() {
+        assert!(show_window_on_start(false, true));
+        assert!(show_window_on_start(false, false));
+        assert!(show_window_on_start(true, false));
+        assert!(!show_window_on_start(true, true));
+    }
 }

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::features::lighting::LightingEffect;
 use crate::features::macros::Macro;
-use crate::features::mapping::KeyMapping;
+use crate::features::mapping::{KeyCode, KeyMapping};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Profile {
@@ -33,6 +33,8 @@ pub struct DeviceProfile {
     pub key_mappings: Vec<KeyMapping>,
     #[serde(default)]
     pub macros: Vec<Macro>,
+    #[serde(default)]
+    pub hypershift_key: Option<KeyCode>,
 }
 
 impl Profile {
@@ -63,6 +65,7 @@ impl DeviceProfile {
             poll_rate: None,
             key_mappings: Vec::new(),
             macros: Vec::new(),
+            hypershift_key: None,
         }
     }
 }

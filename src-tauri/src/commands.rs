@@ -7,17 +7,25 @@ use uuid::Uuid;
 
 use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
-use razer_kit_core::features::lighting::{
-    led_zones, ColorMode, LightingEffect, LightingEngine, WaveDirection,
-};
+use razer_kit_core::features::lighting::{led_zones, LightingEffect, LightingEngine};
+use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
+use razer_kit_core::links::Link;
+use razer_kit_core::profile::transfer::{
+    export_all_to_zip, export_profile_to, import_profile_from,
+};
 use razer_kit_core::profile::{
-    delete_profile as core_delete_profile, load_all_profiles, save_profile as core_save_profile,
-    DeviceProfile, Profile, ProfileManager,
+    delete_profile as core_delete_profile, load_all_profiles, profile_to_apply_on_connect,
+    save_profile as core_save_profile, DeviceProfile, Profile, ProfileManager,
 };
 use razer_kit_core::protocol::command::BACKLIGHT_LED;
 use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
-use razer_kit_core::storage::settings::Settings;
+use razer_kit_core::storage::settings::{Settings, SettingsPatch, Theme};
+use razer_kit_core::storage::{config_dir, profiles_dir};
+use razer_kit_core::udev::{udev_install_command, udev_rules_installed};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 use crate::util::now_iso;
 
@@ -87,6 +95,11 @@ impl TryFrom<ProfileDto> for Profile {
 pub struct SettingsDto {
     pub active_profile_id: Option<String>,
     pub dont_ask_save_new_device: bool,
+    pub theme: Theme,
+    pub show_in_menu_bar: bool,
+    pub start_minimized: bool,
+    pub apply_on_connect: bool,
+    pub hid_log: bool,
 }
 
 impl From<&Settings> for SettingsDto {
@@ -94,6 +107,11 @@ impl From<&Settings> for SettingsDto {
         Self {
             active_profile_id: s.active_profile_id.map(|u| u.to_string()),
             dont_ask_save_new_device: s.dont_ask_save_new_device,
+            theme: s.theme,
+            show_in_menu_bar: s.show_in_menu_bar,
+            start_minimized: s.start_minimized,
+            apply_on_connect: s.apply_on_connect,
+            hid_log: s.hid_log,
         }
     }
 }
@@ -162,6 +180,8 @@ impl AppState {
             DeviceStore::default()
         });
 
+        HID_LOG.set_enabled(settings.hid_log);
+
         log::info!(
             "startup: {} profile(s), active_profile_id = {:?}",
             profiles.len(),
@@ -204,9 +224,11 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
 
     let mut mappings = Vec::new();
     let mut macros = Vec::new();
+    let mut hypershift_keys = Vec::new();
     for dp in profile.devices.values() {
         mappings.extend(dp.key_mappings.clone());
         macros.extend(dp.macros.clone());
+        hypershift_keys.extend(dp.hypershift_key.clone());
     }
 
     if mappings.is_empty() {
@@ -214,7 +236,7 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
         return;
     }
 
-    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros) {
+    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys) {
         Ok(rem) => {
             if let Ok(mut slot) = state.key_remapper.lock() {
                 *slot = Some(rem);
@@ -395,79 +417,25 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
     ProfileManager::apply_profile(profile, |pid| open.get(&pid))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_effect_internal(
+/// Send `lighting` to every LED zone of `pid`; a non-persistent effect is a
+/// preview (NOSTORE).
+pub(crate) fn apply_lighting(
     state: &AppState,
     pid: u16,
-    effect: &str,
-    r: u8,
-    g: u8,
-    b: u8,
-    r2: u8,
-    g2: u8,
-    b2: u8,
-    speed: u8,
-    direction: u8,
-    color_mode: u8,
+    lighting: &LightingEffect,
     persistent: bool,
-) -> Result<LightingEffect, RazerError> {
-    let mode = match color_mode {
-        2 => ColorMode::Dual,
-        3 => ColorMode::Random,
-        _ => ColorMode::Single,
-    };
-    let wave_dir = match direction {
-        2 => WaveDirection::RightToLeft,
-        _ => WaveDirection::LeftToRight,
-    };
-    let lighting = match effect {
-        "static" => LightingEffect::Static { r, g, b },
-        "breathing" => LightingEffect::Breathing {
-            mode,
-            r1: r,
-            g1: g,
-            b1: b,
-            r2,
-            g2,
-            b2,
-        },
-        "spectrum" => LightingEffect::Spectrum,
-        "wave" => LightingEffect::Wave {
-            direction: wave_dir,
-            speed: speed.max(1),
-        },
-        "reactive" => LightingEffect::Reactive {
-            speed: speed.max(1),
-            r,
-            g,
-            b,
-        },
-        "starlight" => LightingEffect::Starlight {
-            mode,
-            speed: speed.max(1),
-            r1: r,
-            g1: g,
-            b1: b,
-            r2,
-            g2,
-            b2,
-        },
-        "none" | "off" => LightingEffect::None,
-        other => return Err(RazerError::ProfileError(format!("unknown effect: {other}"))),
-    };
-
+) -> Result<(), RazerError> {
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
         for &led in &zones {
             if persistent {
-                LightingEngine::apply_effect(device, &lighting, led)?;
+                LightingEngine::apply_effect(device, lighting, led)?;
             } else {
-                LightingEngine::preview_effect(device, &lighting, led)?;
+                LightingEngine::preview_effect(device, lighting, led)?;
             }
         }
         Ok(())
-    })?;
-    Ok(lighting)
+    })
 }
 
 pub fn auto_restore_profile(state: &AppState) {
@@ -511,6 +479,37 @@ pub fn auto_restore_profile(state: &AppState) {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     restart_remapper(state, &profile);
+}
+
+/// Apply the active profile's settings to a device that just connected, when
+/// `apply_on_connect` is on and the profile contains it. Each lock is taken
+/// and released on its own; only `open_devices` is held during HID I/O.
+pub(crate) fn apply_on_connect(state: &AppState, pid: u16) {
+    let (enabled, active_id) = {
+        let settings = state.settings.lock().unwrap();
+        (settings.apply_on_connect, settings.active_profile_id)
+    };
+    let active = active_id.and_then(|id| {
+        state
+            .profiles
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+    });
+    let Some(dp) = profile_to_apply_on_connect(enabled, active.as_ref(), pid) else {
+        return;
+    };
+
+    let open = state.open_devices.lock().unwrap();
+    let Some(device) = open.get(&pid) else {
+        return;
+    };
+    match ProfileManager::apply_device_profile(device, dp) {
+        Ok(()) => log::info!("apply-on-connect: applied active profile to 0x{pid:04X}"),
+        Err(e) => log::warn!("apply-on-connect: 0x{pid:04X} failed: {e}"),
+    }
 }
 
 fn is_wireless_mouse(desc: &razer_kit_core::database::DeviceDescriptor) -> bool {
@@ -684,28 +683,16 @@ pub fn get_battery(state: State<'_, AppState>, pid: u16) -> Result<BatteryDto, S
     Ok(BatteryDto { level, charging })
 }
 
-#[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub fn set_lighting_effect(
+pub fn set_lighting(
     app: AppHandle,
     state: State<'_, AppState>,
     pid: u16,
-    effect: String,
-    r: u8,
-    g: u8,
-    b: u8,
-    r2: u8,
-    g2: u8,
-    b2: u8,
-    speed: u8,
-    direction: u8,
-    color_mode: u8,
+    lighting: LightingEffect,
     persistent: Option<bool>,
 ) -> Result<(), String> {
     let persistent = persistent.unwrap_or(true);
-    let lighting = to_string_err(apply_effect_internal(
-        &state, pid, &effect, r, g, b, r2, g2, b2, speed, direction, color_mode, persistent,
-    ))?;
+    to_string_err(apply_lighting(&state, pid, &lighting, persistent))?;
     // Previews (NOSTORE) are transient: don't record them, write to disk, or
     // notify the UI (which would re-render mid-drag) on every preview tick.
     if persistent {
@@ -764,7 +751,11 @@ pub fn get_profiles(state: State<'_, AppState>) -> Vec<ProfileDto> {
 }
 
 #[tauri::command]
-pub fn save_profile(state: State<'_, AppState>, profile: ProfileDto) -> Result<(), String> {
+pub fn save_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile: ProfileDto,
+) -> Result<(), String> {
     let core_profile = Profile::try_from(profile)?;
     to_string_err(core_save_profile(&core_profile))?;
     {
@@ -784,13 +775,19 @@ pub fn save_profile(state: State<'_, AppState>, profile: ProfileDto) -> Result<(
             restart_remapper(&state, &core_profile);
         }
     }
+    crate::tray::refresh(&app);
     Ok(())
 }
 
-#[tauri::command]
-pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(), String> {
+/// Apply `profile_id` to the connected devices, make it the active profile and
+/// tell the webview. Shared by the `apply_profile` command and the tray.
+pub(crate) fn apply_profile_by_id(
+    app: &AppHandle,
+    state: &AppState,
+    profile_id: &str,
+) -> Result<(), String> {
     let uuid =
-        Uuid::parse_str(&profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
+        Uuid::parse_str(profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
 
     let profile = {
         let list = state.profiles.lock().unwrap();
@@ -800,7 +797,19 @@ pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(
             .ok_or_else(|| format!("profile not found: {profile_id}"))?
     };
 
-    to_string_err(apply_profile_to_devices(&state, &profile))?;
+    let applied = to_string_err(apply_profile_to_devices(state, &profile))?;
+
+    for pid in applied {
+        if let Some(dp) = profile.devices.get(&pid) {
+            if let Err(e) = update_device_state(state, pid, |ds| {
+                ds.last_lighting = Some(dp.lighting.clone());
+                ds.last_brightness = Some(dp.brightness);
+            }) {
+                log::warn!("apply_profile: recording state of 0x{pid:04X} failed: {e}");
+            }
+            emit_device_state_changed(app, state, pid);
+        }
+    }
 
     {
         let mut settings = state.settings.lock().unwrap();
@@ -809,20 +818,39 @@ pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    restart_remapper(&state, &profile);
+    restart_remapper(state, &profile);
 
+    if let Err(e) = app.emit(
+        "profile-applied",
+        serde_json::json!({ "profile_id": uuid.to_string() }),
+    ) {
+        log::warn!("emit profile-applied failed: {e}");
+    }
+    crate::tray::refresh(app);
     Ok(())
 }
 
 #[tauri::command]
-pub fn delete_profile(state: State<'_, AppState>, profile_id: String) -> Result<(), String> {
+pub fn apply_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), String> {
+    apply_profile_by_id(&app, &state, &profile_id)
+}
+
+#[tauri::command]
+pub fn delete_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), String> {
     let uuid =
         Uuid::parse_str(&profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
 
     to_string_err(core_delete_profile(uuid))?;
 
-    let mut list = state.profiles.lock().unwrap();
-    list.retain(|p| p.id != uuid);
+    state.profiles.lock().unwrap().retain(|p| p.id != uuid);
 
     let was_active = {
         let mut settings = state.settings.lock().unwrap();
@@ -841,6 +869,7 @@ pub fn delete_profile(state: State<'_, AppState>, profile_id: String) -> Result<
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = was_active;
 
+    crate::tray::refresh(&app);
     Ok(())
 }
 
@@ -850,18 +879,227 @@ pub fn get_settings(state: State<'_, AppState>) -> SettingsDto {
 }
 
 #[tauri::command]
-pub fn set_settings(state: State<'_, AppState>, settings: SettingsDto) -> Result<(), String> {
-    let uuid = settings
-        .active_profile_id
-        .as_deref()
-        .map(Uuid::parse_str)
-        .transpose()
-        .map_err(|e| format!("invalid active_profile_id: {e}"))?;
+pub fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    patch: SettingsPatch,
+) -> Result<SettingsDto, String> {
+    let dto = {
+        let mut guard = state.settings.lock().unwrap();
+        guard.apply_patch(&patch);
+        to_string_err(guard.save())?;
+        HID_LOG.set_enabled(guard.hid_log);
+        SettingsDto::from(&*guard)
+    };
+    crate::tray::set_visible(&app, dto.show_in_menu_bar);
+    Ok(dto)
+}
 
-    let mut guard = state.settings.lock().unwrap();
-    guard.active_profile_id = uuid;
-    guard.dont_ask_save_new_device = settings.dont_ask_save_new_device;
-    to_string_err(guard.save())
+#[tauri::command]
+pub fn get_hid_log() -> Vec<HidLogEntry> {
+    HID_LOG.entries()
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppInfoDto {
+    pub version: String,
+    pub license: String,
+    pub os: String,
+    pub config_dir: String,
+    pub udev_installed: Option<bool>,
+    pub udev_command: Option<String>,
+}
+
+#[tauri::command]
+pub fn get_app_info() -> AppInfoDto {
+    let os = if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        "other"
+    };
+    let on_linux = cfg!(target_os = "linux");
+    AppInfoDto {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        license: "GPL-3.0".to_string(),
+        os: os.to_string(),
+        config_dir: "~/.config/razer-kit".to_string(),
+        udev_installed: on_linux.then(udev_rules_installed),
+        udev_command: on_linux.then(udev_install_command),
+    }
+}
+
+fn find_profile(state: &AppState, profile_id: &str) -> Result<Profile, String> {
+    let uuid =
+        Uuid::parse_str(profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
+    state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|p| p.id == uuid)
+        .cloned()
+        .ok_or_else(|| format!("profile not found: {profile_id}"))
+}
+
+fn file_name_for(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    format!("{cleaned}.json")
+}
+
+/// Ask where to save a profile as JSON; `false` when the dialog is cancelled.
+#[tauri::command]
+pub async fn export_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<bool, String> {
+    let profile = find_profile(&state, &profile_id)?;
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Profile", &["json"])
+        .set_file_name(file_name_for(&profile.name))
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    to_string_err(export_profile_to(&profile, &path))?;
+    Ok(true)
+}
+
+/// Ask where to save every profile as a zip; `false` when cancelled.
+#[tauri::command]
+pub async fn export_all_profiles(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let profiles = state.profiles.lock().unwrap().clone();
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Zip archive", &["zip"])
+        .set_file_name("razer-kit-profiles.zip")
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    to_string_err(export_all_to_zip(&profiles, &path))?;
+    Ok(true)
+}
+
+/// Ask for a profile file and import it; `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn import_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ProfileDto>, String> {
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Profile", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    let existing: Vec<Uuid> = state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    let profile = to_string_err(import_profile_from(&path, &existing))?;
+    state.profiles.lock().unwrap().push(profile.clone());
+    crate::tray::refresh(&app);
+    Ok(Some(ProfileDto::from(profile)))
+}
+
+#[tauri::command]
+pub fn reveal_config_dir(app: AppHandle) -> Result<(), String> {
+    let dir = to_string_err(config_dir())?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reveal_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), String> {
+    let profile = find_profile(&state, &profile_id)?;
+    let path = to_string_err(profiles_dir())?.join(format!("{}.json", profile.id));
+    app.opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| e.to_string())
+}
+
+/// Ask for an application; `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn pick_application(app: AppHandle) -> Result<Option<String>, String> {
+    let mut dialog = app.dialog().file();
+    if cfg!(target_os = "macos") {
+        dialog = dialog
+            .set_directory("/Applications")
+            .add_filter("Application", &["app"]);
+    }
+    let Some(path) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub fn open_link(app: AppHandle, link: Link) -> Result<(), String> {
+    app.opener()
+        .open_url(link.url(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<SettingsDto, String> {
+    let dto = {
+        let mut guard = state.settings.lock().unwrap();
+        guard.reset_preferences();
+        to_string_err(guard.save())?;
+        HID_LOG.set_enabled(guard.hid_log);
+        SettingsDto::from(&*guard)
+    };
+    crate::tray::set_visible(&app, dto.show_in_menu_bar);
+    app.autolaunch().disable().map_err(|e| e.to_string())?;
+    Ok(dto)
+}
+
+#[tauri::command]
+pub fn get_launch_at_login(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -878,56 +1116,39 @@ pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> 
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub fn start_macro_recording(state: State<'_, AppState>) -> Result<(), String> {
-    let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
-    // A session left running (e.g. the editor was closed mid-recording) is
-    // discarded instead of blocking every future recording.
-    drop(slot.take());
-    let rec =
-        razer_kit_core::features::macros::MacroRecorder::start().map_err(|e| e.to_string())?;
-    *slot = Some(rec);
-    Ok(())
+pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let started = {
+        let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
+        // A session left running (e.g. the editor was closed mid-recording) is
+        // discarded instead of blocking every future recording.
+        drop(slot.take());
+        razer_kit_core::features::macros::MacroRecorder::start().map(|rec| *slot = Some(rec))
+    };
+    crate::tray::refresh(&app);
+    started.map_err(|e| e.to_string())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
 pub fn stop_macro_recording(
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<razer_kit_core::features::macros::Macro, String> {
-    let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
-    let rec = slot.take().ok_or_else(|| "not recording".to_string())?;
-    Ok(rec.stop())
+    let rec = state
+        .macro_recorder
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or_else(|| "not recording".to_string())?;
+    let recorded = rec.stop();
+    crate::tray::refresh(&app);
+    Ok(recorded)
 }
 
 #[tauri::command]
-pub fn play_macro(
-    state: State<'_, AppState>,
-    profile_id: String,
-    pid: u16,
-    macro_id: String,
-) -> Result<(), String> {
-    let profile_uuid = Uuid::parse_str(&profile_id).map_err(|e| e.to_string())?;
-    let macro_uuid = Uuid::parse_str(&macro_id).map_err(|e| e.to_string())?;
-
-    let profiles = state.profiles.lock().map_err(|e| e.to_string())?;
-    let profile = profiles
-        .iter()
-        .find(|p| p.id == profile_uuid)
-        .ok_or_else(|| "profile not found".to_string())?;
-    let dp = profile
-        .devices
-        .get(&pid)
-        .ok_or_else(|| "device not in profile".to_string())?;
-    let m = dp
-        .macros
-        .iter()
-        .find(|m| m.id == macro_uuid)
-        .ok_or_else(|| "macro not found".to_string())?
-        .clone();
-    drop(profiles);
-
+pub fn play_macro(macro_def: razer_kit_core::features::macros::Macro) -> Result<(), String> {
     std::thread::spawn(move || {
-        if let Err(e) = razer_kit_core::features::macros::MacroPlayer::play(&m) {
+        if let Err(e) = razer_kit_core::features::macros::MacroPlayer::play(&macro_def) {
             log::error!("play_macro: {e}");
         }
     });

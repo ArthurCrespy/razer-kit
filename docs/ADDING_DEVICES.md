@@ -256,7 +256,7 @@ path is needed.
 | `connection` | `"wired"`, `"wireless"`, or `"dual"` | Use `"dual"` when the device has both a wired PID and a wireless PID. |
 | `transaction_id` | hex string | Always `"0x1F"` for Synapse 3+ devices. Use `"0xFF"` only for very old (pre-2016) devices. |
 | `api` | `"extended"` or `"standard"` | Always `"extended"` for any device supported by Synapse 3 or later. The standard API is legacy and not actively maintained in razer-kit. |
-| `matrix` | `{ "rows": N, "cols": N }` | Keyboard LED matrix dimensions. Omit for mice. Full-size and TKL: `6×22`. 60%: `6×22` (sparse). |
+| `matrix` | `{ "rows": N, "cols": N }` | Keyboard LED matrix dimensions. Omit for mice. Full-size and TKL: `6×22`. Huntsman Mini (60%): `5×15`. |
 | `layout` | string | Keyboard form factor: `"full"`, `"tkl"`, `"60%"`. Omit for mice. |
 | `led_zones` | string array | Mouse LED zone names: `"logo"`, `"scroll"`, `"side"`. Omit for keyboards (the matrix covers all zones). |
 | `features.lighting` | string array | Supported effect names. Valid values: `"static"`, `"breathing"`, `"spectrum"`, `"wave"`, `"reactive"`, `"starlight"`, `"custom_frame"`, `"wheel"`, `"none"`. |
@@ -458,11 +458,10 @@ Before opening the PR, verify:
 |---|---|---|---|
 | Full-size (100%) | 6 | 22 | Includes numpad |
 | TKL (80%) | 6 | 22 | Sparse — numpad columns are absent |
-| 60% | 6 | 22 | Sparse — function row and many columns absent |
+| 60% (Huntsman Mini) | 5 | 15 | `MATRIX_DIMS = [5, 15]` in OpenRazer |
 
-Even sparse matrices use `6×22` in razer-kit because the protocol addresses
-keys by (row, column) coordinates and those coordinates do not change with form
-factor.
+Use the `MATRIX_DIMS` of the device in OpenRazer: only the rows and columns of
+the device matrix are sent in a custom frame.
 
 ### Useful external references
 

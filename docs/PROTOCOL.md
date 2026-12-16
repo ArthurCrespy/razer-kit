@@ -330,10 +330,10 @@ The first two argument bytes are always:
 | None (off)   | `0x00`      |
 | Static       | `0x01`      |
 | Breathing    | `0x02`      |
-| Wave         | `0x03`      |
-| Spectrum     | `0x04`      |
+| Spectrum     | `0x03`      |
+| Wave         | `0x04`      |
 | Reactive     | `0x05`      |
-| Custom Frame | `0x05` (apply) |
+| Custom Frame | `0x08` (apply) |
 | Starlight    | `0x07`      |
 
 #### Set Effect: Static
@@ -386,7 +386,7 @@ data_size varies by breathing type:
 | data_size      | `0x06`                     |
 | arguments[0]   | store                      |
 | arguments[1]   | led                        |
-| arguments[2]   | `0x03` (Wave effect ID)    |
+| arguments[2]   | `0x04` (Wave effect ID)    |
 | arguments[3]   | direction: `0x01`=left→right, `0x02`=right→left |
 | arguments[4]   | speed (1–255, lower = faster) |
 
@@ -399,7 +399,7 @@ data_size varies by breathing type:
 | data_size      | `0x05`                        |
 | arguments[0]   | store                         |
 | arguments[1]   | led                           |
-| arguments[2]   | `0x04` (Spectrum effect ID)   |
+| arguments[2]   | `0x03` (Spectrum effect ID)   |
 
 #### Set Effect: Reactive
 
@@ -480,8 +480,8 @@ data_size varies by starlight type:
 
 #### Send Custom Frame Row
 
-This command uploads one row of per-key RGB data. For a 60% keyboard the matrix is
-6 rows × 22 columns. Send one packet per row, then follow with
+This command uploads one row of per-key RGB data. Send one packet per row of the
+device matrix (5 rows × 15 columns on the Huntsman Mini), then follow with
 `ext_custom_frame_apply`.
 
 | Field              | Value                                         |
@@ -489,9 +489,9 @@ This command uploads one row of per-key RGB data. For a 60% keyboard the matrix 
 | command_class      | `0x0F`                                        |
 | command_id         | `0x03`                                        |
 | data_size          | `5 + (num_keys × 3)`                          |
-| arguments[0]       | `0x00` (always NOSTORE)                       |
-| arguments[1]       | `0x01` (always BACKLIGHT_LED)                 |
-| arguments[2]       | row index (0–5)                               |
+| arguments[0]       | `0x00` (left at 0)                            |
+| arguments[1]       | `0x00` (left at 0)                            |
+| arguments[2]       | row index (0 to rows − 1)                     |
 | arguments[3]       | start_col (first column index, inclusive)     |
 | arguments[4]       | end_col (last column index, inclusive)        |
 | arguments[5..]     | RGB bytes: [R, G, B, R, G, B, ...] per key   |
@@ -510,10 +510,10 @@ Send this after all row data has been uploaded to activate the custom frame effe
 |----------------|----------------------------|
 | command_class  | `0x0F`                     |
 | command_id     | `0x02`                     |
-| data_size      | `0x05`                     |
-| arguments[0]   | store                      |
-| arguments[1]   | led                        |
-| arguments[2]   | `0x05` (Custom effect ID)  |
+| data_size      | `0x0C`                     |
+| arguments[0]   | `0x00` (left at 0)         |
+| arguments[1]   | `0x00` (left at 0)         |
+| arguments[2]   | `0x08` (Custom Frame effect ID) |
 
 ---
 

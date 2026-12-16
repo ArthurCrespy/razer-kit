@@ -208,8 +208,6 @@ impl RazerPacket {
         let num_keys = (end_col as usize).saturating_sub(start_col as usize) + 1;
         let data_size = 5 + (num_keys as u8 * 3);
         let mut pkt = RazerPacket::new(0x0F, 0x03, data_size);
-        pkt.arguments[0] = NOSTORE;
-        pkt.arguments[1] = BACKLIGHT_LED;
         pkt.arguments[2] = row;
         pkt.arguments[3] = start_col;
         pkt.arguments[4] = end_col;
@@ -218,14 +216,10 @@ impl RazerPacket {
         pkt
     }
 
-    /// Apply the custom frame
-    /// - `store`: VARSTORE or NOSTORE
-    /// - `led`: LED zone
-    pub fn ext_custom_frame_apply(store: u8, led: u8) -> RazerPacket {
-        let mut pkt = RazerPacket::new(0x0F, 0x02, 0x05);
-        pkt.arguments[0] = store;
-        pkt.arguments[1] = led;
-        pkt.arguments[2] = 0x05;
+    /// Apply the custom frame (effect id `0x08`, store and LED arguments left at 0)
+    pub fn ext_custom_frame_apply() -> RazerPacket {
+        let mut pkt = RazerPacket::new(0x0F, 0x02, 0x0C);
+        pkt.arguments[2] = 0x08;
         pkt
     }
 }

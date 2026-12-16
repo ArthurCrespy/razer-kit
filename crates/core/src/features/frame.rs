@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::RazerError;
 use crate::hid::device::{RazerDevice, DEFAULT_MAX_RETRIES};
-use crate::protocol::command::{BACKLIGHT_LED, VARSTORE};
 use crate::protocol::packet::RazerPacket;
 
 pub const FRAME_ROWS: usize = 6;
@@ -68,27 +67,40 @@ impl KeyboardFrame {
         }
     }
 
-    pub fn send(&self, device: &RazerDevice) -> Result<(), RazerError> {
-        let mut rgb_buf = [0u8; FRAME_COLS * 3];
-        for (row_idx, row) in self.rows.iter().enumerate() {
-            for (col_idx, color) in row.iter().enumerate() {
-                let off = col_idx * 3;
-                rgb_buf[off] = color.r;
-                rgb_buf[off + 1] = color.g;
-                rgb_buf[off + 2] = color.b;
+    /// Packets that upload the first `rows` x `cols` keys (clamped to the frame
+    /// size), one packet per row, followed by the apply packet.
+    pub fn packets(&self, rows: u8, cols: u8) -> Vec<RazerPacket> {
+        let rows = (rows as usize).min(FRAME_ROWS);
+        let cols = (cols as usize).min(FRAME_COLS);
+        if rows == 0 || cols == 0 {
+            return Vec::new();
+        }
+        let mut packets = Vec::with_capacity(rows + 1);
+        for (row_idx, row) in self.rows.iter().take(rows).enumerate() {
+            let mut rgb_buf = Vec::with_capacity(cols * 3);
+            for color in row.iter().take(cols) {
+                rgb_buf.extend_from_slice(&[color.r, color.g, color.b]);
             }
-            let packet = RazerPacket::ext_custom_frame_row(
+            packets.push(RazerPacket::ext_custom_frame_row(
                 row_idx as u8,
                 0,
-                (FRAME_COLS - 1) as u8,
+                (cols - 1) as u8,
                 &rgb_buf,
-            );
+            ));
+        }
+        packets.push(RazerPacket::ext_custom_frame_apply());
+        packets
+    }
+
+    pub fn send(&self, device: &RazerDevice) -> Result<(), RazerError> {
+        let (rows, cols) = match device.descriptor().matrix {
+            Some(m) => (m.rows, m.cols),
+            None => (FRAME_ROWS as u8, FRAME_COLS as u8),
+        };
+        for packet in self.packets(rows, cols) {
             device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
             thread::sleep(Duration::from_millis(1));
         }
-
-        let apply = RazerPacket::ext_custom_frame_apply(VARSTORE, BACKLIGHT_LED);
-        device.send_packet_retry(&apply, DEFAULT_MAX_RETRIES)?;
         Ok(())
     }
 }
