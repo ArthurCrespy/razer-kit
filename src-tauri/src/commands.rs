@@ -27,6 +27,7 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::animator::Animator;
 use crate::util::now_iso;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +157,7 @@ pub struct AppState {
     pub profiles: Mutex<Vec<Profile>>,
     pub settings: Mutex<Settings>,
     pub device_states: Mutex<DeviceStore>,
+    pub animator: Animator,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -197,6 +199,7 @@ impl AppState {
             profiles: Mutex::new(profiles),
             settings: Mutex::new(settings),
             device_states: Mutex::new(device_states),
+            animator: Animator::default(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             macro_recorder: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -378,7 +381,7 @@ fn device_type_str(t: DeviceType) -> &'static str {
 /// Run a closure with the `RazerDevice` for `pid`, opening and caching it on
 /// first use. The closure runs under the open-devices lock, serializing all
 /// commands to a given device
-fn with_device<F, R>(state: &AppState, pid: u16, f: F) -> Result<R, RazerError>
+pub(crate) fn with_device<F, R>(state: &AppState, pid: u16, f: F) -> Result<R, RazerError>
 where
     F: FnOnce(&RazerDevice) -> Result<R, RazerError>,
 {
@@ -417,11 +420,18 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
             }
         }
     }
-    ProfileManager::apply_profile(profile, |pid| open.get(&pid))
+    let applied = ProfileManager::apply_profile(profile, |pid| open.get(&pid))?;
+    for pid in &applied {
+        if let (Some(device), Some(dp)) = (open.get(pid), profile.devices.get(pid)) {
+            state.animator.show(device, &dp.lighting);
+        }
+    }
+    Ok(applied)
 }
 
-/// Send `lighting` to every LED zone of `pid`; a non-persistent effect is a
-/// preview (NOSTORE).
+/// Show `lighting` on `pid`; a non-persistent effect is a preview (NOSTORE).
+/// The firmware version of an effect the app renders is only sent to be stored,
+/// for when the app is not running.
 pub(crate) fn apply_lighting(
     state: &AppState,
     pid: u16,
@@ -430,15 +440,41 @@ pub(crate) fn apply_lighting(
 ) -> Result<(), RazerError> {
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
-        for &led in &zones {
-            if persistent {
-                LightingEngine::apply_effect(device, lighting, led)?;
-            } else {
-                LightingEngine::preview_effect(device, lighting, led)?;
-            }
+        if persistent || !Animator::renders(device, lighting) {
+            send_to_zones(device, &zones, lighting, persistent)?;
         }
+        state.animator.show(device, lighting);
         Ok(())
     })
+}
+
+/// Send the firmware version of `lighting` to every LED zone of `pid`.
+pub(crate) fn send_effect(
+    state: &AppState,
+    pid: u16,
+    lighting: &LightingEffect,
+    persistent: bool,
+) -> Result<(), RazerError> {
+    let zones = led_zones_for(state, pid);
+    with_device(state, pid, |device| {
+        send_to_zones(device, &zones, lighting, persistent)
+    })
+}
+
+fn send_to_zones(
+    device: &RazerDevice,
+    zones: &[u8],
+    lighting: &LightingEffect,
+    persistent: bool,
+) -> Result<(), RazerError> {
+    for &led in zones {
+        if persistent {
+            LightingEngine::apply_effect(device, lighting, led)?;
+        } else {
+            LightingEngine::preview_effect(device, lighting, led)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn auto_restore_profile(state: &AppState) {
@@ -510,7 +546,10 @@ pub(crate) fn apply_on_connect(state: &AppState, pid: u16) {
         return;
     };
     match ProfileManager::apply_device_profile(device, dp) {
-        Ok(()) => log::info!("apply-on-connect: applied active profile to 0x{pid:04X}"),
+        Ok(()) => {
+            state.animator.show(device, &dp.lighting);
+            log::info!("apply-on-connect: applied active profile to 0x{pid:04X}");
+        }
         Err(e) => log::warn!("apply-on-connect: 0x{pid:04X} failed: {e}"),
     }
 }

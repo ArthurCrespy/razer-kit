@@ -80,12 +80,23 @@ impl RazerDevice {
     /// - `get_feature_report`
     /// - verify response CRC and status
     pub fn send_packet(&self, packet: &RazerPacket) -> Result<RazerResponse, RazerError> {
+        self.exchange(packet, true)
+    }
+
+    /// [`Self::send_packet`] kept out of the HID log, which an animation would flood
+    pub fn send_packet_unlogged(&self, packet: &RazerPacket) -> Result<RazerResponse, RazerError> {
+        self.exchange(packet, false)
+    }
+
+    fn exchange(&self, packet: &RazerPacket, logged: bool) -> Result<RazerResponse, RazerError> {
         let payload = packet.serialize();
         let mut send_buf = [0u8; REPORT_LEN];
         send_buf[0] = REPORT_ID;
         send_buf[1..].copy_from_slice(&payload);
 
-        HID_LOG.record(Direction::Tx, self.product_id, &payload);
+        if logged {
+            HID_LOG.record(Direction::Tx, self.product_id, &payload);
+        }
         self.hid
             .send_feature_report(&send_buf)
             .map_err(|e| RazerError::HidError(format!("send_feature_report: {e}")))?;
@@ -100,7 +111,9 @@ impl RazerDevice {
 
         let mut raw = [0u8; 90];
         raw.copy_from_slice(&recv_buf[1..REPORT_LEN]);
-        HID_LOG.record(Direction::Rx, self.product_id, &raw);
+        if logged {
+            HID_LOG.record(Direction::Rx, self.product_id, &raw);
+        }
         let response_packet = RazerPacket::from_bytes(&raw);
 
         if !response_packet.verify_crc() {

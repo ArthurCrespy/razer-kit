@@ -1,3 +1,4 @@
+pub mod animation;
 pub mod frame;
 pub mod lighting;
 pub mod macros;

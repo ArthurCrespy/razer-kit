@@ -92,13 +92,27 @@ impl KeyboardFrame {
         packets
     }
 
-    pub fn send(&self, device: &RazerDevice) -> Result<(), RazerError> {
+    fn device_packets(&self, device: &RazerDevice) -> Vec<RazerPacket> {
         let (rows, cols) = match device.descriptor().matrix {
             Some(m) => (m.rows, m.cols),
             None => (FRAME_ROWS as u8, FRAME_COLS as u8),
         };
-        for packet in self.packets(rows, cols) {
+        self.packets(rows, cols)
+    }
+
+    pub fn send(&self, device: &RazerDevice) -> Result<(), RazerError> {
+        for packet in self.device_packets(device) {
             device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
+            thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
+    }
+
+    /// Send one frame of an animation: no retry, the next frame replaces it,
+    /// and no entry in the HID log.
+    pub fn stream(&self, device: &RazerDevice) -> Result<(), RazerError> {
+        for packet in self.device_packets(device) {
+            device.send_packet_unlogged(&packet)?;
             thread::sleep(Duration::from_millis(1));
         }
         Ok(())
