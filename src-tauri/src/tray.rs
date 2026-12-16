@@ -48,9 +48,9 @@ impl TrayState {
 
     fn template(self) -> Image<'static> {
         match self {
-            Self::Connected => include_image!("icons/tray/trayTemplate@2x.png"),
-            Self::NoDevice => include_image!("icons/tray/tray-no-deviceTemplate@2x.png"),
-            Self::Recording => include_image!("icons/tray/tray-recordingTemplate@2x.png"),
+            Self::Connected => include_image!("icons/tray/trayTemplate.png"),
+            Self::NoDevice => include_image!("icons/tray/tray-no-deviceTemplate.png"),
+            Self::Recording => include_image!("icons/tray/tray-recordingTemplate.png"),
         }
     }
 
