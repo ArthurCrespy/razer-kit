@@ -28,9 +28,12 @@ const CYCLE_SECONDS = {
   spectrum: [4, 8, 14, 24],
   starlight: [1.5, 2.5, 4],
 };
-/** Reactive is previewed as someone typing: one cycle is one key press. */
-const PRESS_SECONDS = 0.25;
-const REACTIVE_FADE_PRESSES = [2, 4, 6, 9];
+/** Reactive is previewed as someone typing "razer-kit" and Return: one cycle is one key press. */
+const TYPED_KEYS = ["KeyR", "KeyA", "KeyZ", "KeyE", "KeyR", "Minus", "KeyK", "KeyI", "KeyT", "Enter"];
+const PRESS_SECONDS = 0.45;
+/** Presses skipped before typing again: longer than the slowest fade, so the deck goes dark. */
+const PAUSE_PRESSES = 6;
+const REACTIVE_FADE_PRESSES = [1, 2, 3.5, 5];
 const RANDOM_HUE_STEP = 0.618034;
 const STARLIGHT_DENSITY = 0.35;
 
@@ -65,13 +68,11 @@ function breathColor(l, cycles) {
 
 const breathLevel = (cycles) => (1 - Math.cos(fract(cycles) * 2 * Math.PI)) / 2;
 
-function reactiveLed(l, index, cycles, count) {
-  const fade = atSpeed(REACTIVE_FADE_PRESSES, l.speed);
-  const last = Math.floor(cycles);
-  for (let press = last; press >= 0 && cycles - press < fade; press--) {
-    if (Math.floor(noise(press, 0) * count) === index) return glow(mainColor(l), 1 - (cycles - press) / fade);
-  }
-  return null;
+function reactiveLed(l, id, cycles) {
+  const position = cycles % (TYPED_KEYS.length + PAUSE_PRESSES);
+  const press = TYPED_KEYS.lastIndexOf(id, Math.floor(position));
+  if (press < 0) return null;
+  return glow(mainColor(l), 1 - (position - press) / atSpeed(REACTIVE_FADE_PRESSES, l.speed));
 }
 
 function starlightLed(l, index, cycles) {
@@ -85,11 +86,8 @@ function starlightLed(l, index, cycles) {
   return glow(color, Math.sin(fract(own) * Math.PI));
 }
 
-/**
- * CSS colour of one layout key after `cycles` of the effect, or null when its
- * LED is off. `count` is the number of keys of the layout.
- */
-export function keyLed(lighting, key, index, cycles = 0, count = 1) {
+/** CSS colour of one layout key after `cycles` of the effect, or null when its LED is off. */
+export function keyLed(lighting, key, index, cycles = 0) {
   switch (lighting.type) {
     case "static":
       return mainColor(lighting);
@@ -102,7 +100,7 @@ export function keyLed(lighting, key, index, cycles = 0, count = 1) {
     case "spectrum":
       return wheel(cycles);
     case "reactive":
-      return reactiveLed(lighting, index, cycles, count);
+      return reactiveLed(lighting, key.id, cycles);
     case "starlight":
       return starlightLed(lighting, index, cycles);
     case "custom": {

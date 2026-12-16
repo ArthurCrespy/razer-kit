@@ -65,7 +65,7 @@ export function mountLighting(root) {
 
   function describeKey(key) {
     const { lighting } = draft.get();
-    const led = keyLed(lighting, key, key.index, cycles, layoutKeys().length);
+    const led = keyLed(lighting, key, key.index, cycles);
     if (!effect().paint) return { led };
     const lit = ledAt(lighting.keys, key.led);
     return { led, aria: `${keyName(key)}, ${lit ? rgbToHex([lit.r, lit.g, lit.b]) : "off"}` };
@@ -195,10 +195,9 @@ export function mountLighting(root) {
     const deck = root.querySelector(".rk-deck");
     if (!deck || !lighting || !cyclesPerSecond(lighting)) return;
     cycles += seconds * cyclesPerSecond(lighting);
-    const keys = layoutKeys();
     const elements = deck.querySelectorAll("[data-key]");
-    keys.forEach((key, i) => {
-      const led = keyLed(lighting, key, key.index, cycles, keys.length);
+    layoutKeys().forEach((key, i) => {
+      const led = keyLed(lighting, key, key.index, cycles);
       if (led) elements[i]?.style.setProperty("--led", led);
       else elements[i]?.style.removeProperty("--led");
     });

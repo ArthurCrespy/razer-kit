@@ -70,8 +70,10 @@ test("a custom effect lights only its keys", () => {
   assert.equal(keyLed(lighting, { id: "Digit1", col: 1, w: 1, led: [0, 2] }, 1), null);
 });
 
-const deckAt = (lighting, cycles, count = 60) => Array.from({ length: count }, (_, i) =>
-  keyLed(lighting, { id: `${i}`, col: i % 15, w: 1 }, i, cycles, count));
+const readLayout = (name) =>
+  JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8")).keys;
+const deckAt = (lighting, cycles, keys = readLayout("us-ansi-60")) =>
+  keys.map((key, i) => keyLed(lighting, key, i, cycles));
 const effectWith = (patch) => controlsToLighting({ ...defaultControls(), color1: [1, 2, 3], color2: [4, 5, 6], ...patch });
 
 test("the preview plays every effect with a speed, faster to the right of the slider", () => {
@@ -98,16 +100,31 @@ test("the wave moves in its direction", () => {
   assert.equal(keyLed(wave("RightToLeft"), key(4), 0, step), keyLed(wave("RightToLeft"), key(5), 0, 0));
 });
 
-test("reactive lights one key per press and fades longer when slow", () => {
-  const lit = (speed, cycles) => deckAt(effectWith({ effect: "reactive", speed }), cycles).filter(Boolean).length;
-  assert.equal(lit(1, 0), 1);
-  assert.ok(lit(4, 40) > lit(1, 40));
+test("reactive types razer-kit and Return, goes dark, then starts again", () => {
+  const text = [..."RAZER-KIT", "Enter"];
+  for (const name of ["us-ansi-60", "iso-60"]) {
+    const keys = readLayout(name);
+    for (const speed of [1, 2, 3, 4]) {
+      const deck = (cycles) => deckAt(effectWith({ effect: "reactive", speed }), cycles, keys);
+      const pressed = (press) => keys[deck(press).indexOf("rgb(1 2 3)")]?.label;
+      assert.deepEqual(text.map((_, press) => pressed(press)), text, name);
+      let press = text.length;
+      while (press < 100 && deck(press).some(Boolean)) press++;
+      while (press < 100 && !pressed(press)) press++;
+      assert.deepEqual(text.map((_, i) => pressed(press + i)), text, `${name} again`);
+    }
+  }
+});
+
+test("reactive fades longer when slow", () => {
+  const lit = (speed) => deckAt(effectWith({ effect: "reactive", speed }), 4.5).filter(Boolean).length;
+  assert.ok(lit(4) > lit(1));
 });
 
 test("starlight lights some keys, never all of them", () => {
   for (const colorMode of ["Single", "Dual", "Random"]) {
-    const lit = deckAt(effectWith({ effect: "starlight", colorMode }), 7.5).filter(Boolean).length;
-    assert.ok(lit > 0 && lit < 60, colorMode);
+    const deck = deckAt(effectWith({ effect: "starlight", colorMode }), 7.5);
+    assert.ok(deck.some(Boolean) && !deck.every(Boolean), colorMode);
   }
 });
 
