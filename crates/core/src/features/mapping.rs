@@ -311,6 +311,19 @@ pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
         Key::MetaLeft => "MetaLeft",
         Key::MetaRight => "MetaRight",
 
+        Key::Minus => "Minus",
+        Key::Equal => "Equal",
+        Key::LeftBracket => "LeftBracket",
+        Key::RightBracket => "RightBracket",
+        Key::SemiColon => "SemiColon",
+        Key::Quote => "Quote",
+        Key::BackQuote => "BackQuote",
+        Key::BackSlash => "BackSlash",
+        Key::Comma => "Comma",
+        Key::Dot => "Dot",
+        Key::Slash => "Slash",
+        k if k == INTL_BACKSLASH => "IntlBackslash",
+
         Key::KpReturn => "KpReturn",
         Key::KpMinus => "KpMinus",
         Key::KpPlus => "KpPlus",
@@ -332,6 +345,13 @@ pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
     };
     Some(KeyCode(name.to_string()))
 }
+
+// TODO: macOS swaps key codes 10 and 50 on some ISO keyboards, so this key may
+// be reported as BackQuote there; untested on hardware.
+#[cfg(target_os = "macos")]
+const INTL_BACKSLASH: rdev::Key = rdev::Key::Unknown(10);
+#[cfg(target_os = "linux")]
+const INTL_BACKSLASH: rdev::Key = rdev::Key::IntlBackslash;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn parse_keycode(name: &str) -> Option<rdev::Key> {
@@ -419,6 +439,19 @@ pub fn parse_keycode(name: &str) -> Option<rdev::Key> {
         "AltGr" => Some(Key::AltGr),
         "MetaLeft" => Some(Key::MetaLeft),
         "MetaRight" => Some(Key::MetaRight),
+
+        "Minus" => Some(Key::Minus),
+        "Equal" => Some(Key::Equal),
+        "LeftBracket" => Some(Key::LeftBracket),
+        "RightBracket" => Some(Key::RightBracket),
+        "SemiColon" => Some(Key::SemiColon),
+        "Quote" => Some(Key::Quote),
+        "BackQuote" => Some(Key::BackQuote),
+        "BackSlash" => Some(Key::BackSlash),
+        "IntlBackslash" => Some(INTL_BACKSLASH),
+        "Comma" => Some(Key::Comma),
+        "Dot" => Some(Key::Dot),
+        "Slash" => Some(Key::Slash),
 
         "KpReturn" => Some(Key::KpReturn),
         "KpMinus" => Some(Key::KpMinus),
@@ -865,6 +898,28 @@ mod tests {
             rdev_key_to_keycode(rdev::Key::Function),
             Some(KeyCode("Function".to_string()))
         );
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn punctuation_keys_convert_both_ways() {
+        for name in [
+            "Minus",
+            "Equal",
+            "LeftBracket",
+            "RightBracket",
+            "SemiColon",
+            "Quote",
+            "BackQuote",
+            "BackSlash",
+            "IntlBackslash",
+            "Comma",
+            "Dot",
+            "Slash",
+        ] {
+            let key = parse_keycode(name).unwrap_or_else(|| panic!("{name} is unknown"));
+            assert_eq!(rdev_key_to_keycode(key), Some(KeyCode(name.to_string())));
+        }
     }
 
     #[test]

@@ -5,7 +5,7 @@ const CODE_TO_KEYCODE = {
   Enter: "Return", NumpadEnter: "KpReturn", Backspace: "BackSpace",
   ArrowUp: "UpArrow", ArrowDown: "DownArrow", ArrowLeft: "LeftArrow", ArrowRight: "RightArrow",
   BracketLeft: "LeftBracket", BracketRight: "RightBracket", Semicolon: "SemiColon",
-  Backquote: "BackQuote", Backslash: "BackSlash", IntlBackslash: "BackSlash", Period: "Dot",
+  Backquote: "BackQuote", Backslash: "BackSlash", Period: "Dot",
   NumpadSubtract: "KpMinus", NumpadAdd: "KpPlus", NumpadMultiply: "KpMultiply",
   NumpadDivide: "KpDivide", NumpadDecimal: "KpDelete", Fn: "Function",
 };
@@ -14,7 +14,7 @@ const SAME_NAME = new Set([
   "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight",
   "Space", "Tab", "Escape", "Delete", "Insert", "Home", "End", "PageUp", "PageDown",
   "CapsLock", "PrintScreen", "ScrollLock", "Pause", "NumLock",
-  "Minus", "Equal", "Quote", "Comma", "Slash",
+  "Minus", "Equal", "Quote", "Comma", "Slash", "IntlBackslash",
 ]);
 
 const MODIFIERS = new Set([
@@ -28,7 +28,7 @@ const LEGENDS = {
   UpArrow: "Up", DownArrow: "Down", LeftArrow: "Left", RightArrow: "Right",
   PageUp: "Page Up", PageDown: "Page Down", PrintScreen: "Print Screen", ScrollLock: "Scroll Lock", NumLock: "Num Lock",
   Minus: "-", Equal: "=", LeftBracket: "[", RightBracket: "]", SemiColon: ";", Quote: "'",
-  BackQuote: "`", BackSlash: "\\", Comma: ",", Dot: ".", Slash: "/",
+  BackQuote: "`", BackSlash: "\\", IntlBackslash: "<", Comma: ",", Dot: ".", Slash: "/",
   KpMinus: "Num -", KpPlus: "Num +", KpMultiply: "Num *", KpDivide: "Num /", KpDelete: "Num .",
 };
 

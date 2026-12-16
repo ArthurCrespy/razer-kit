@@ -25,6 +25,13 @@ test("layout keys have a key code, except Menu", () => {
   assert.deepEqual(layout.keys.filter((key) => !toKeyCode(key.id)).map((key) => key.id), ["ContextMenu"]);
 });
 
+test("the backend knows the key code of every layout key", () => {
+  const rust = readFileSync(new URL("../../core/src/features/mapping.rs", import.meta.url), "utf8");
+  const parser = rust.slice(rust.indexOf("pub fn parse_keycode"), rust.indexOf("fn simulate_key"));
+  const unknown = layout.keys.map((key) => toKeyCode(key.id)).filter((code) => code && !parser.includes(`"${code}"`));
+  assert.deepEqual(unknown, []);
+});
+
 test("browser codes become backend key codes", () => {
   assert.deepEqual(
     ["KeyA", "Digit4", "Numpad7", "F12", "ArrowUp", "AltRight", "Fn", "Unknown"].map(toKeyCode),
