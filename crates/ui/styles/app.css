@@ -94,7 +94,7 @@ b { font-weight: 600; }
 .app-settings-columns { display: grid; gap: 18px var(--space-40); }
 @container (min-width: 670px) {
   .app-lighting-cards .rk-tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  .app-settings-columns { grid-template-columns: minmax(360px, 1fr) minmax(0, 1fr); }
+  .app-settings-columns { grid-template-columns: minmax(360px, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(64px, auto); }
   .app-settings-columns > .app-settings-column { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; }
 }
 .app-settings-column { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
