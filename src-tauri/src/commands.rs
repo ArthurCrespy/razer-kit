@@ -7,9 +7,7 @@ use uuid::Uuid;
 
 use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
-use razer_kit_core::features::lighting::{
-    led_zones, ColorMode, LightingEffect, LightingEngine, WaveDirection,
-};
+use razer_kit_core::features::lighting::{led_zones, LightingEffect, LightingEngine};
 use razer_kit_core::hid::packet_log::{HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::links::Link;
@@ -419,79 +417,25 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
     ProfileManager::apply_profile(profile, |pid| open.get(&pid))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_effect_internal(
+/// Send `lighting` to every LED zone of `pid`; a non-persistent effect is a
+/// preview (NOSTORE).
+pub(crate) fn apply_lighting(
     state: &AppState,
     pid: u16,
-    effect: &str,
-    r: u8,
-    g: u8,
-    b: u8,
-    r2: u8,
-    g2: u8,
-    b2: u8,
-    speed: u8,
-    direction: u8,
-    color_mode: u8,
+    lighting: &LightingEffect,
     persistent: bool,
-) -> Result<LightingEffect, RazerError> {
-    let mode = match color_mode {
-        2 => ColorMode::Dual,
-        3 => ColorMode::Random,
-        _ => ColorMode::Single,
-    };
-    let wave_dir = match direction {
-        2 => WaveDirection::RightToLeft,
-        _ => WaveDirection::LeftToRight,
-    };
-    let lighting = match effect {
-        "static" => LightingEffect::Static { r, g, b },
-        "breathing" => LightingEffect::Breathing {
-            mode,
-            r1: r,
-            g1: g,
-            b1: b,
-            r2,
-            g2,
-            b2,
-        },
-        "spectrum" => LightingEffect::Spectrum,
-        "wave" => LightingEffect::Wave {
-            direction: wave_dir,
-            speed: speed.max(1),
-        },
-        "reactive" => LightingEffect::Reactive {
-            speed: speed.max(1),
-            r,
-            g,
-            b,
-        },
-        "starlight" => LightingEffect::Starlight {
-            mode,
-            speed: speed.max(1),
-            r1: r,
-            g1: g,
-            b1: b,
-            r2,
-            g2,
-            b2,
-        },
-        "none" | "off" => LightingEffect::None,
-        other => return Err(RazerError::ProfileError(format!("unknown effect: {other}"))),
-    };
-
+) -> Result<(), RazerError> {
     let zones = led_zones_for(state, pid);
     with_device(state, pid, |device| {
         for &led in &zones {
             if persistent {
-                LightingEngine::apply_effect(device, &lighting, led)?;
+                LightingEngine::apply_effect(device, lighting, led)?;
             } else {
-                LightingEngine::preview_effect(device, &lighting, led)?;
+                LightingEngine::preview_effect(device, lighting, led)?;
             }
         }
         Ok(())
-    })?;
-    Ok(lighting)
+    })
 }
 
 pub fn auto_restore_profile(state: &AppState) {
@@ -739,28 +683,16 @@ pub fn get_battery(state: State<'_, AppState>, pid: u16) -> Result<BatteryDto, S
     Ok(BatteryDto { level, charging })
 }
 
-#[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub fn set_lighting_effect(
+pub fn set_lighting(
     app: AppHandle,
     state: State<'_, AppState>,
     pid: u16,
-    effect: String,
-    r: u8,
-    g: u8,
-    b: u8,
-    r2: u8,
-    g2: u8,
-    b2: u8,
-    speed: u8,
-    direction: u8,
-    color_mode: u8,
+    lighting: LightingEffect,
     persistent: Option<bool>,
 ) -> Result<(), String> {
     let persistent = persistent.unwrap_or(true);
-    let lighting = to_string_err(apply_effect_internal(
-        &state, pid, &effect, r, g, b, r2, g2, b2, speed, direction, color_mode, persistent,
-    ))?;
+    to_string_err(apply_lighting(&state, pid, &lighting, persistent))?;
     // Previews (NOSTORE) are transient: don't record them, write to disk, or
     // notify the UI (which would re-render mid-drag) on every preview tick.
     if persistent {
@@ -842,10 +774,15 @@ pub fn save_profile(state: State<'_, AppState>, profile: ProfileDto) -> Result<(
     Ok(())
 }
 
-#[tauri::command]
-pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(), String> {
+/// Apply `profile_id` to the connected devices, make it the active profile and
+/// tell the webview. Shared by the `apply_profile` command and the tray.
+pub(crate) fn apply_profile_by_id(
+    app: &AppHandle,
+    state: &AppState,
+    profile_id: &str,
+) -> Result<(), String> {
     let uuid =
-        Uuid::parse_str(&profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
+        Uuid::parse_str(profile_id).map_err(|_| format!("invalid profile id: {profile_id}"))?;
 
     let profile = {
         let list = state.profiles.lock().unwrap();
@@ -855,7 +792,19 @@ pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(
             .ok_or_else(|| format!("profile not found: {profile_id}"))?
     };
 
-    to_string_err(apply_profile_to_devices(&state, &profile))?;
+    let applied = to_string_err(apply_profile_to_devices(state, &profile))?;
+
+    for pid in applied {
+        if let Some(dp) = profile.devices.get(&pid) {
+            if let Err(e) = update_device_state(state, pid, |ds| {
+                ds.last_lighting = Some(dp.lighting.clone());
+                ds.last_brightness = Some(dp.brightness);
+            }) {
+                log::warn!("apply_profile: recording state of 0x{pid:04X} failed: {e}");
+            }
+            emit_device_state_changed(app, state, pid);
+        }
+    }
 
     {
         let mut settings = state.settings.lock().unwrap();
@@ -864,9 +813,24 @@ pub fn apply_profile(state: State<'_, AppState>, profile_id: String) -> Result<(
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    restart_remapper(&state, &profile);
+    restart_remapper(state, &profile);
 
+    if let Err(e) = app.emit(
+        "profile-applied",
+        serde_json::json!({ "profile_id": uuid.to_string() }),
+    ) {
+        log::warn!("emit profile-applied failed: {e}");
+    }
     Ok(())
+}
+
+#[tauri::command]
+pub fn apply_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), String> {
+    apply_profile_by_id(&app, &state, &profile_id)
 }
 
 #[tauri::command]
@@ -1157,34 +1121,9 @@ pub fn stop_macro_recording(
 }
 
 #[tauri::command]
-pub fn play_macro(
-    state: State<'_, AppState>,
-    profile_id: String,
-    pid: u16,
-    macro_id: String,
-) -> Result<(), String> {
-    let profile_uuid = Uuid::parse_str(&profile_id).map_err(|e| e.to_string())?;
-    let macro_uuid = Uuid::parse_str(&macro_id).map_err(|e| e.to_string())?;
-
-    let profiles = state.profiles.lock().map_err(|e| e.to_string())?;
-    let profile = profiles
-        .iter()
-        .find(|p| p.id == profile_uuid)
-        .ok_or_else(|| "profile not found".to_string())?;
-    let dp = profile
-        .devices
-        .get(&pid)
-        .ok_or_else(|| "device not in profile".to_string())?;
-    let m = dp
-        .macros
-        .iter()
-        .find(|m| m.id == macro_uuid)
-        .ok_or_else(|| "macro not found".to_string())?
-        .clone();
-    drop(profiles);
-
+pub fn play_macro(macro_def: razer_kit_core::features::macros::Macro) -> Result<(), String> {
     std::thread::spawn(move || {
-        if let Err(e) = razer_kit_core::features::macros::MacroPlayer::play(&m) {
+        if let Err(e) = razer_kit_core::features::macros::MacroPlayer::play(&macro_def) {
             log::error!("play_macro: {e}");
         }
     });

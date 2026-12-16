@@ -2,6 +2,8 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuild
 use tauri::tray::TrayIconBuilder;
 use tauri::{App, AppHandle, Emitter, Manager, Wry};
 
+use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection};
+
 use crate::commands::{self, AppState};
 
 const ID_STATUS: &str = "status";
@@ -121,39 +123,32 @@ fn apply_quick_effect(app: &AppHandle<Wry>, effect: QuickEffect) {
         QuickEffect::Breathing => "breathing",
         QuickEffect::Off => "none",
     };
+    let lighting = match effect {
+        QuickEffect::Static => LightingEffect::Static {
+            r: 0,
+            g: 0xFF,
+            b: 0,
+        },
+        QuickEffect::Wave => LightingEffect::Wave {
+            direction: WaveDirection::LeftToRight,
+            speed: 2,
+        },
+        QuickEffect::Spectrum => LightingEffect::Spectrum,
+        QuickEffect::Breathing => LightingEffect::Breathing {
+            mode: ColorMode::Single,
+            r1: 0,
+            g1: 0xFF,
+            b1: 0,
+            r2: 0,
+            g2: 0,
+            b2: 0,
+        },
+        QuickEffect::Off => LightingEffect::None,
+    };
     for pid in pids {
-        let result = match effect {
-            QuickEffect::Static => commands::apply_effect_internal(
-                &state, pid, "static", 0, 0xFF, 0, 0, 0, 0, 0, 0, 1, true,
-            ),
-            QuickEffect::Wave => commands::apply_effect_internal(
-                &state, pid, "wave", 0, 0, 0, 0, 0, 0, 2, 1, 0, true,
-            ),
-            QuickEffect::Spectrum => commands::apply_effect_internal(
-                &state, pid, "spectrum", 0, 0, 0, 0, 0, 0, 0, 0, 0, true,
-            ),
-            QuickEffect::Breathing => commands::apply_effect_internal(
-                &state,
-                pid,
-                "breathing",
-                0,
-                0xFF,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                1,
-                true,
-            ),
-            QuickEffect::Off => commands::apply_effect_internal(
-                &state, pid, "none", 0, 0, 0, 0, 0, 0, 0, 0, 0, true,
-            ),
-        };
-        match result {
-            Ok(lighting) => {
-                if let Err(e) = commands::record_lighting(&state, pid, lighting) {
+        match commands::apply_lighting(&state, pid, &lighting, true) {
+            Ok(()) => {
+                if let Err(e) = commands::record_lighting(&state, pid, lighting.clone()) {
                     log::warn!("tray: recording lighting state failed: {e}");
                 }
             }

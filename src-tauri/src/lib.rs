@@ -53,7 +53,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_connected_devices,
             commands::get_device_info,
-            commands::set_lighting_effect,
+            commands::set_lighting,
             commands::set_brightness,
             commands::get_brightness,
             commands::get_profiles,
