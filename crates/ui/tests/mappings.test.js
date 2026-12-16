@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { layoutRows, rowHtml } from "../scripts/components/deck.js";
+import { keyLabel, toKeyCode } from "../scripts/utils/keys.js";
+import { eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../scripts/utils/macros.js";
+import {
+  actionKind, actionSummary, buildAction, findMapping, layerMappings, readAction, setMapping,
+} from "../scripts/utils/mappings.js";
+
+const readLayout = (name) => JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8"));
+const ansi = readLayout("us-ansi-60");
+const iso = readLayout("iso-60");
+
+test("layout keys have one LED each, inside the 5 x 15 matrix", () => {
+  for (const layout of [ansi, iso]) {
+    const leds = layout.keys.map((key) => key.led.join());
+    assert.equal(new Set(leds).size, layout.keys.length);
+    assert.ok(layout.keys.every(({ led: [row, col] }) => row < 5 && col < 15));
+  }
+});
+
+test("an ISO Enter overhangs its stem by a quarter unit", () => {
+  const enters = [ansi, iso].flatMap((layout) => layout.keys
+    .filter((key) => key.shape === "iso-enter")
+    .map((enter) => ({ enter, below: layout.keys.filter((key) => key.row === enter.row + 1) })));
+  assert.ok(enters.length > 0);
+  for (const { enter, below } of enters) {
+    assert.equal(Math.max(...below.map((key) => key.col + key.w)), enter.col + 0.25);
+  }
+});
+
+test("every layout row is 15 units wide, gaps included", () => {
+  const widths = (layout) => layoutRows(layout).map((row) => {
+    const cells = [];
+    rowHtml(row, (key) => cells.push(key.w), (units) => cells.push(units));
+    return cells.reduce((sum, w) => sum + w, 0);
+  });
+  assert.deepEqual(widths(ansi), [15, 15, 15, 15, 15]);
+  assert.deepEqual(widths(iso), [15, 15, 15, 15, 15]);
+});
+
+test("the ISO layout lights the two keys ANSI boards do not have", () => {
+  const led = (layout, id) => layout.keys.find((key) => key.id === id)?.led;
+  assert.deepEqual(led(iso, "Backslash"), [2, 13]);
+  assert.deepEqual(led(iso, "IntlBackslash"), [3, 2]);
+  assert.equal(led(ansi, "IntlBackslash"), undefined);
+});
+
+test("layout keys have a key code of their own, except Menu", () => {
+  for (const layout of [ansi, iso]) {
+    assert.deepEqual(layout.keys.filter((key) => !toKeyCode(key.id)).map((key) => key.id), ["ContextMenu"]);
+    assert.equal(new Set(layout.keys.map((key) => toKeyCode(key.id))).size, layout.keys.length);
+  }
+});
+
+test("the backend knows the key code of every layout key", () => {
+  const rust = readFileSync(new URL("../../core/src/features/mapping.rs", import.meta.url), "utf8");
+  const parser = rust.slice(rust.indexOf("pub fn parse_keycode"), rust.indexOf("fn simulate_key"));
+  const codes = [...ansi.keys, ...iso.keys].map((key) => toKeyCode(key.id));
+  assert.deepEqual(codes.filter((code) => code && !parser.includes(`"${code}"`)), []);
+});
+
+test("browser codes become backend key codes", () => {
+  assert.deepEqual(
+    ["KeyA", "Digit4", "Numpad7", "F12", "ArrowUp", "AltRight", "Fn", "Unknown"].map(toKeyCode),
+    ["KeyA", "Num4", "Kp7", "F12", "UpArrow", "AltGr", "Function", null],
+  );
+  assert.deepEqual(["KeyA", "Num4", "Kp7", "ControlRight", "Space"].map(keyLabel), ["A", "4", "Num 7", "Right Ctrl", "Space"]);
+});
+
+test("actions survive a round trip through the editor", () => {
+  for (const action of ["disable", { keystroke: "Escape" }, { shortcut: ["ControlLeft", "KeyC"] }, { run_macro: "id" }, { launch_app: "/a" }]) {
+    assert.deepEqual(buildAction(readAction(action)), action);
+  }
+  assert.equal(readAction(undefined).type, "default");
+  assert.equal(buildAction({ type: "keystroke", value: null }), null);
+  assert.equal(buildAction({ type: "launch_app", value: "" }), null);
+});
+
+test("actions are summed up in plain words", () => {
+  const macros = [{ id: "id", name: "Git push" }];
+  assert.equal(actionSummary({ shortcut: ["ControlLeft", "KeyC"] }, macros), "Ctrl + C");
+  assert.equal(actionSummary({ launch_app: "/Applications/Terminal.app" }, macros), "Terminal");
+  assert.equal(actionSummary({ run_macro: "id" }, macros), "Git push");
+  assert.equal(actionSummary({ run_macro: "gone" }, macros), "Missing macro");
+  assert.equal(actionSummary("disable", macros), "Disabled");
+  assert.equal(actionKind({ keystroke: "Escape" }), "Key");
+});
+
+test("the same key can be mapped once per layer", () => {
+  let mappings = setMapping([], "standard", "KeyA", "disable");
+  mappings = setMapping(mappings, "hypershift", "KeyA", { keystroke: "LeftArrow" });
+  mappings = setMapping(mappings, "standard", "KeyA", { keystroke: "Escape" });
+  assert.equal(mappings.length, 2);
+  assert.deepEqual(findMapping(mappings, "standard", "KeyA").action, { keystroke: "Escape" });
+  mappings = setMapping(mappings, "standard", "KeyA", null);
+  assert.deepEqual(layerMappings(mappings, "standard"), []);
+  assert.equal(layerMappings(mappings, "hypershift").length, 1);
+  assert.deepEqual(setMapping(mappings, "standard", "KeyB", null), mappings);
+});
+
+test("macro events can be inserted, moved and removed", () => {
+  const events = [{ type: "key_down", key: "KeyA" }, { type: "key_up", key: "KeyA" }];
+  const delay = { type: "delay", ms: 50 };
+  const withDelay = insertEvent(events, 1, delay);
+  assert.deepEqual(withDelay.map((e) => e.type), ["key_down", "delay", "key_up"]);
+  assert.deepEqual(moveEvent(withDelay, 1, 1).map((e) => e.type), ["key_down", "key_up", "delay"]);
+  assert.equal(moveEvent(withDelay, 0, -1), withDelay);
+  assert.deepEqual(removeEvent(withDelay, 1), events);
+  assert.equal(eventText(delay).label, "50 ms");
+  assert.equal(eventText(events[0]).aria, "A key down");
+});
+
+test("a macro knows the keys it is assigned to", () => {
+  const mappings = [
+    { source: "KeyA", layer: "standard", action: { run_macro: "id" } },
+    { source: "KeyB", layer: "standard", action: "disable" },
+  ];
+  assert.deepEqual(macroMappings(mappings, "id"), [mappings[0]]);
+});

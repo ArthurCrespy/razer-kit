@@ -17,90 +17,56 @@ const listen = (event, handler) => {
 export const api = {
   listen,
 
-  getDevices() {
-    return invoke("get_connected_devices");
-  },
-  getDeviceInfo(pid) {
-    return invoke("get_device_info", { pid });
-  },
-  setEffect(pid, params, persistent = true) {
-    const {
-      effect,
-      r = 0, g = 0, b = 0,
-      r2 = 0, g2 = 0, b2 = 0,
-      speed = 1, direction = 1, colorMode = 1,
-    } = params;
-    return invoke("set_lighting_effect", {
-      pid, effect, r, g, b, r2, g2, b2,
-      speed, direction, colorMode, persistent,
-    });
-  },
-  setBrightness(pid, level, persistent = true) {
-    return invoke("set_brightness", { pid, level, persistent });
-  },
-  getBrightness(pid) {
-    return invoke("get_brightness", { pid });
-  },
-  getProfiles() {
-    return invoke("get_profiles");
-  },
-  saveProfile(profile) {
-    return invoke("save_profile", { profile });
-  },
-  applyProfile(profileId) {
-    return invoke("apply_profile", { profileId });
-  },
-  deleteProfile(profileId) {
-    return invoke("delete_profile", { profileId });
-  },
-  getDeviceState(pid) {
-    return invoke("get_device_state", { pid });
-  },
-  getAllDeviceStates() {
-    return invoke("get_all_device_states");
-  },
-  getBattery(pid) {
-    return invoke("get_battery", { pid });
-  },
-  getSettings() {
-    return invoke("get_settings");
-  },
-  setSettings(settings) {
-    return invoke("set_settings", { settings });
-  },
-  startMacroRecording() {
-    return invoke("start_macro_recording");
-  },
-  stopMacroRecording() {
-    return invoke("stop_macro_recording");
-  },
-  playMacro(profileId, pid, macroId) {
-    return invoke("play_macro", { profileId, pid, macroId });
-  },
-  checkAccessibilityPermission() {
-    return invoke("check_accessibility_permission");
-  },
-  openAccessibilitySettings() {
-    return invoke("open_accessibility_settings");
-  },
+  getAppInfo: () => invoke("get_app_info"),
+  openLink: (link) => invoke("open_link", { link }),
+
+  getDevices: () => invoke("get_connected_devices"),
+  getAllDeviceStates: () => invoke("get_all_device_states"),
+  setKeyboardLayout: (pid, layout) => invoke("set_keyboard_layout", { pid, layout }),
+  getBattery:(pid) => invoke("get_battery", { pid }),
+  setLighting: (pid, lighting, persistent = true) => invoke("set_lighting", { pid, lighting, persistent }),
+  setBrightness: (pid, level, persistent = true) => invoke("set_brightness", { pid, level, persistent }),
+
+  getProfiles: () => invoke("get_profiles"),
+  saveProfile: (profile) => invoke("save_profile", { profile }),
+  applyProfile: (profileId) => invoke("apply_profile", { profileId }),
+  deleteProfile: (profileId) => invoke("delete_profile", { profileId }),
+  importProfile: () => invoke("import_profile"),
+  exportProfile: (profileId) => invoke("export_profile", { profileId }),
+  exportAllProfiles: () => invoke("export_all_profiles"),
+  revealProfile: (profileId) => invoke("reveal_profile", { profileId }),
+
+  getSettings: () => invoke("get_settings"),
+  updateSettings: (patch) => invoke("update_settings", { patch }),
+  resetSettings: () => invoke("reset_settings"),
+  getLaunchAtLogin: () => invoke("get_launch_at_login"),
+  setLaunchAtLogin: (enabled) => invoke("set_launch_at_login", { enabled }),
+  revealConfigDir: () => invoke("reveal_config_dir"),
+  getHidLog: () => invoke("get_hid_log"),
+
+  startMacroRecording: () => invoke("start_macro_recording"),
+  stopMacroRecording: () => invoke("stop_macro_recording"),
+  playMacro: (macroDef) => invoke("play_macro", { macroDef }),
+  pickApplication: () => invoke("pick_application"),
+
+  checkAccessibilityPermission: () => invoke("check_accessibility_permission"),
+  openAccessibilitySettings: () => invoke("open_accessibility_settings"),
 };
 
-export function toast(message, kind = "info") {
+/** Show an error. Successes are never announced: the UI state shows them. */
+export function reportError(err) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(err);
   let container = document.querySelector(".toast-container");
   if (!container) {
     container = document.createElement("div");
     container.className = "toast-container";
+    container.setAttribute("role", "alert");
     document.body.appendChild(container);
   }
   const el = document.createElement("div");
-  el.className = `toast ${kind}`;
+  el.className = "rk-banner toast";
   el.textContent = message;
   container.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
-}
-
-export function reportError(err) {
-  const msg = err instanceof Error ? err.message : String(err);
-  console.error(err);
-  toast(msg, "error");
+  setTimeout(() => el.remove(), 6000);
 }

@@ -1,33 +1,63 @@
 /**
- * Conversions between the lighting panel's draft and the backend
- * `LightingEffect` JSON shape (serde internally tagged on `type`), plus the
- * default `DeviceProfile` used when enrolling a device in a profile.
+ * Conversions between the lighting controls and the backend `LightingEffect`
+ * JSON shape (serde internally tagged on `type`), plus the default
+ * `DeviceProfile` used when enrolling a device in a profile.
  */
 
-const MODE_NAMES = { 1: "Single", 2: "Dual", 3: "Random" };
-const MODE_IDS = { Single: 1, Dual: 2, Random: 3 };
-const DIRECTION_NAMES = { 1: "LeftToRight", 2: "RightToLeft" };
-const DIRECTION_IDS = { LeftToRight: 1, RightToLeft: 2 };
+export const EFFECTS = [
+  { id: "static", label: "Static", color: true },
+  { id: "breathing", label: "Breathing", color: true, colorMode: true },
+  { id: "wave", label: "Wave", direction: true },
+  { id: "spectrum", label: "Spectrum" },
+  { id: "reactive", label: "Reactive", color: true, speeds: 4 },
+  { id: "starlight", label: "Starlight", color: true, colorMode: true, speeds: 3 },
+  { id: "custom", label: "Custom", color: true, paint: true },
+  { id: "none", label: "Off" },
+];
+
+export const SWATCHES = [
+  { name: "Blue", rgb: [61, 139, 255] },
+  { name: "Mint", rgb: [61, 220, 151] },
+  { name: "Amber", rgb: [255, 176, 32] },
+  { name: "Coral", rgb: [255, 90, 95] },
+  { name: "Violet", rgb: [180, 108, 255] },
+  { name: "White", rgb: [242, 242, 242] },
+];
 
 export const DEFAULT_LIGHTING = Object.freeze({ type: "spectrum" });
 
-/** Build a backend `LightingEffect` from a lighting-panel draft. */
-export function draftToLighting(d) {
-  const [r, g, b] = d.color1;
-  const [r2, g2, b2] = d.color2;
-  const mode = MODE_NAMES[d.colorMode] ?? "Single";
-  const speed = Math.max(1, d.speed | 0);
-  switch (d.effect) {
+const MIN_BRIGHTNESS = 10;
+
+export const effectById = (id) => EFFECTS.find((e) => e.id === id) ?? EFFECTS[0];
+
+export const defaultControls = () => ({
+  effect: "spectrum",
+  color1: [61, 139, 255],
+  color2: [180, 108, 255],
+  colorMode: "Single",
+  speed: 2,
+  direction: "LeftToRight",
+  keys: [],
+});
+
+/** Build a backend `LightingEffect` from the lighting controls. */
+export function controlsToLighting(c) {
+  const [r, g, b] = c.color1;
+  const [r2, g2, b2] = c.color2;
+  const speed = Math.min(Math.max(1, c.speed), effectById(c.effect).speeds ?? c.speed);
+  switch (c.effect) {
     case "static":
       return { type: "static", r, g, b };
     case "breathing":
-      return { type: "breathing", mode, r1: r, g1: g, b1: b, r2, g2, b2 };
+      return { type: "breathing", mode: c.colorMode, r1: r, g1: g, b1: b, r2, g2, b2 };
     case "wave":
-      return { type: "wave", direction: DIRECTION_NAMES[d.direction] ?? "LeftToRight", speed };
+      return { type: "wave", direction: c.direction, speed };
     case "reactive":
       return { type: "reactive", speed, r, g, b };
     case "starlight":
-      return { type: "starlight", mode, speed, r1: r, g1: g, b1: b, r2, g2, b2 };
+      return { type: "starlight", mode: c.colorMode, speed, r1: r, g1: g, b1: b, r2, g2, b2 };
+    case "custom":
+      return { type: "custom", keys: c.keys };
     case "none":
       return { type: "none" };
     default:
@@ -35,17 +65,39 @@ export function draftToLighting(d) {
   }
 }
 
-/** Partial draft fields described by a backend `LightingEffect`, or null. */
-export function lightingToDraft(l) {
-  if (!l || typeof l.type !== "string") return null;
+/** Controls fields described by a backend `LightingEffect`. */
+export function lightingToControls(l) {
+  if (!l || typeof l.type !== "string") return {};
   const out = { effect: l.type };
   if (l.r != null) out.color1 = [l.r, l.g, l.b];
   if (l.r1 != null) out.color1 = [l.r1, l.g1, l.b1];
   if (l.r2 != null) out.color2 = [l.r2, l.g2, l.b2];
-  if (l.mode != null) out.colorMode = MODE_IDS[l.mode] ?? 1;
+  if (l.mode != null) out.colorMode = l.mode;
   if (l.speed != null) out.speed = l.speed;
-  if (l.direction != null) out.direction = DIRECTION_IDS[l.direction] ?? 1;
+  if (l.direction != null) out.direction = l.direction;
+  if (l.keys != null) out.keys = l.keys;
   return out;
+}
+
+/** The device counts speed from 1 (fast) up to 3 or 4 (slow); the slider goes the other way. */
+export const speedToSlider = (speed, speeds) => speeds + 1 - Math.min(speed, speeds);
+export const sliderToSpeed = (value, speeds) => speeds + 1 - value;
+
+export const levelToPercent = (level) => Math.max(MIN_BRIGHTNESS, Math.round((level / 255) * 100));
+export const percentToLevel = (percent) => Math.round((percent / 100) * 255);
+
+export const rgbToHex = (rgb) =>
+  `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+
+/** Name of the preset swatch matching `rgb`, or null for a custom colour. */
+export const swatchName = (rgb) =>
+  SWATCHES.find((swatch) => rgbToHex(swatch.rgb) === rgbToHex(rgb))?.name ?? null;
+
+export function hexToRgb(hex) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const n = parseInt(match[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 /**
@@ -62,16 +114,7 @@ export function defaultDeviceProfile(pid, ds = null) {
     dpi_y: dpiY,
     poll_rate: ds?.last_poll_rate ?? null,
     key_mappings: [],
+    hypershift_key: null,
     macros: [],
   };
-}
-
-/** RFC 4122 v4 id; the backend rejects ids that are not UUIDs. */
-export function newId() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

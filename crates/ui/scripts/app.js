@@ -1,396 +1,247 @@
-import { api, reportError, toast } from "./api.js";
+import { api, reportError } from "./api.js";
+import { loadLayouts, selectLayout } from "./components/deck.js";
+import { confirmDialog, openDialog } from "./components/dialog.js";
+import { icon } from "./icons.js";
+import {
+  activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, isKeyboard,
+  knownState, refreshProfiles, selectDevice, storeProfile, syncDraft, syncSelection,
+} from "./session.js";
 import { state } from "./state.js";
-import { renderDeviceList, refreshDeviceInfoSidebar } from "./components/device-list.js";
-import { renderLightingPanel, isDirty, discardDraft } from "./components/lighting-panel.js";
-import { renderProfileManager } from "./components/profile-manager.js";
-import { renderRemapView } from "./components/remap-view.js";
-import { renderProfileSwitcher } from "./components/profile-switcher.js";
-import { renderIcons } from "./icons.js";
-import { modal } from "./components/modal.js";
-import { esc, setInfoSidebar, clearInfoSidebar } from "./utils/dom.js";
+import { esc, onAction, setHtml } from "./utils/dom.js";
 import { defaultDeviceProfile } from "./utils/lighting.js";
+import { mountDevice } from "./views/device.js";
+import { mountLighting } from "./views/lighting.js";
+import { mountMacros } from "./views/macros.js";
+import { mountNoDevice } from "./views/no-device.js";
+import { mountProfiles } from "./views/profiles.js";
+import { mountRemap } from "./views/remap.js";
+import { mountSettings } from "./views/settings.js";
 
-const VIEWS = [
-  { id: "devices",  label: "Devices",  icon: "keyboard" },
-  { id: "lighting", label: "Lighting", icon: "lightbulb" },
-  { id: "profiles", label: "Profiles", icon: "layers" },
-  { id: "remap",    label: "Remap",    icon: "replace" },
-];
-
-const FOOTER_VIEWS = [
-  { id: "settings", label: "Settings", icon: "settings" },
-  { id: "debug",    label: "Debug",    icon: "bug" },
-];
-
-// ─── Confirm modal (thin wrapper over modal()) ───────────────────────────────
-
-export function confirmModal({ title, message, confirmLabel = "OK", danger = false }) {
-  return modal({
-    title,
-    body: `<p>${esc(message)}</p>`,
-    buttons: [
-      { label: "Cancel", variant: "ghost", value: false },
-      { label: confirmLabel, variant: danger ? "danger" : "primary", value: true },
-    ],
-  });
-}
-
-// ─── Info sidebar helpers (used by views) ────────────────────────────────────
-
-export { setInfoSidebar, clearInfoSidebar };
+const VIEWS = {
+  device: { label: "Device", mount: mountDevice, needsDevice: true },
+  lighting: { label: "Lighting", mount: mountLighting, needsDevice: true },
+  remap: { label: "Remap", mount: mountRemap, needsDevice: true },
+  macros: { label: "Macros", mount: mountMacros, needsDevice: true },
+  profiles: { label: "Profiles", mount: mountProfiles },
+  settings: { label: "Settings", mount: mountSettings },
+};
 
 // ─── Shell ────────────────────────────────────────────────────────────────────
 
+function navItemHtml(id) {
+  const current = state.get("currentView") === id ? ' aria-current="page"' : "";
+  return `<button type="button" class="rk-nav-item" data-action="navigate" data-value="${id}" data-focus="nav-${id}"${current}>${icon(id)}${VIEWS[id].label}</button>`;
+}
+
+function devicesHtml() {
+  const selected = currentPid();
+  const pids = state.get("connectedDevices").map((d) => d.product_id);
+  // A profile can be edited while its device is unplugged.
+  if (selected != null && !pids.includes(selected)) pids.push(selected);
+  if (!pids.length) {
+    return `<button type="button" class="rk-device rk-device-empty" data-action="navigate" data-value="lighting">${icon("plus")}Plug in a device</button>`;
+  }
+  const current = state.get("currentView") === "device" ? "page" : "true";
+  return pids.map((pid) => `
+    <button type="button" class="rk-device ${pid === selected ? "" : "app-device-idle"}" data-action="device" data-value="${pid}" data-focus="device-${pid}"${pid === selected ? ` aria-current="${current}"` : ""}>
+      ${icon(isKeyboard(pid) ? "keyboard" : "mouse")}
+      <span class="app-grow">${esc(deviceName(pid))}</span>
+      ${connectedDevice(pid) ? '<span class="rk-dot" role="img" aria-label="Connected"></span>' : '<span class="app-muted">Unplugged</span>'}
+    </button>
+  `).join("");
+}
+
+function renderSidebar() {
+  const version = state.get("appInfo")?.version;
+  setHtml(document.getElementById("sidebar"), `
+    <div class="rk-sidebar-head">
+      <span class="rk-wordmark">razer<b>·</b>kit</span>
+      <span class="rk-version">${version ? `v${esc(version)}` : ""}</span>
+    </div>
+    <div class="app-devices">
+      <span class="rk-overline">Devices</span>
+      ${devicesHtml()}
+    </div>
+    <div class="rk-nav">${["lighting", "remap", "macros", "profiles"].map(navItemHtml).join("")}</div>
+    <div class="rk-sidebar-foot">
+      ${navItemHtml("settings")}
+      <span class="rk-sticker">Offline. No account. Ever.</span>
+    </div>
+  `);
+}
+
 function renderShell() {
-  const root = document.getElementById("app");
-  root.innerHTML = `
-    <div class="app-layout">
-      <aside class="sidebar">
-        <div class="sidebar-brand">razer-kit</div>
-        <nav class="sidebar-nav" id="nav"></nav>
-        <div class="sidebar-profile-slot" id="profile-switcher"></div>
-        <nav class="sidebar-footer-nav" id="nav-footer"></nav>
-      </aside>
-      <main class="content">
-        <header class="content-header" id="header"></header>
-        <div class="content-body" id="view"></div>
-      </main>
-      <aside class="info-sidebar" id="info-sidebar"></aside>
+  document.getElementById("app").innerHTML = `
+    <div class="app-shell">
+      <nav class="rk-sidebar app-sidebar" id="sidebar" aria-label="Main"></nav>
+      <main class="app-main" id="view"></main>
     </div>
   `;
-  renderNav();
-  renderProfileSwitcher(document.getElementById("profile-switcher"));
+  onAction(document.getElementById("sidebar"), {
+    navigate: (el) => state.set("currentView", el.dataset.value),
+    device: async (el) => {
+      const pid = Number(el.dataset.value);
+      if (pid === currentPid() && state.get("editingProfileId") == null) {
+        state.set("currentView", "device");
+        return;
+      }
+      if (!(await selectDevice(pid))) return;
+      if (!VIEWS[state.get("currentView")].needsDevice) state.set("currentView", "lighting");
+    },
+  });
 }
 
-function renderNav() {
-  const nav = document.getElementById("nav");
-  const footer = document.getElementById("nav-footer");
-  if (!nav || !footer) return;
-  const current = state.get("currentView");
-  const build = (container, views) => {
-    container.innerHTML = "";
-    views.forEach((v) => {
-      const btn = document.createElement("button");
-      btn.className = "nav-item" + (current === v.id ? " active" : "");
-      btn.innerHTML = `<i data-icon="${v.icon}"></i><span>${v.label}</span>`;
-      btn.onclick = () => navigateTo(v.id);
-      container.appendChild(btn);
-    });
-  };
-  build(nav, VIEWS);
-  build(footer, FOOTER_VIEWS);
-  renderIcons();
-}
+// ─── Views ────────────────────────────────────────────────────────────────────
 
-// ─── Navigation with dirty guard ─────────────────────────────────────────────
-
-let _pendingView = null;
-
-async function navigateTo(viewId) {
-  const current = state.get("currentView");
-  if (current === viewId) return;
-
-  if (isDirty()) {
-    const ok = await confirmModal({
-      title: "Unsaved changes",
-      message: "You have unsaved lighting changes. Discard them?",
-      confirmLabel: "Discard",
-      danger: true,
-    });
-    if (!ok) {
-      // Re-highlight the correct nav item without changing view
-      renderNav();
-      return;
-    }
-    discardDraft();
-  }
-
-  clearInfoSidebar();
-  state.set("currentView", viewId);
-}
-
-// ─── View renderer ────────────────────────────────────────────────────────────
+let mounted = { id: null, view: null };
 
 function renderView() {
-  renderNav();
-  const view = document.getElementById("view");
-  const header = document.getElementById("header");
-  if (!view || !header) return;
-  view.innerHTML = "";
-  header.innerHTML = "";
-
   const current = state.get("currentView");
-  const meta = [...VIEWS, ...FOOTER_VIEWS].find((v) => v.id === current);
-  header.innerHTML = `<h1>${meta?.label ?? ""}</h1><div id="header-actions"></div>`;
-  const actions = document.getElementById("header-actions");
-
-  switch (current) {
-    case "devices":
-      renderDeviceList(view);
-      break;
-    case "lighting":
-      renderLightingPanel(view, actions);
-      break;
-    case "profiles":
-      renderProfileManager(view, actions);
-      break;
-    case "remap":
-      renderRemapView(view);
-      break;
-    case "settings":
-      clearInfoSidebar();
-      view.innerHTML = `<div class="empty-state"><h3>Settings</h3><p>Coming soon.</p></div>`;
-      break;
-    case "debug":
-      clearInfoSidebar();
-      view.innerHTML = `<div class="empty-state"><h3>Debug</h3><p>Coming soon.</p></div>`;
-      break;
+  const id = VIEWS[current].needsDevice && currentPid() == null ? "no-device" : current;
+  if (mounted.id === id) {
+    mounted.view.render();
+    return;
   }
+  mounted.view?.destroy();
+  const root = document.createElement("div");
+  root.className = "app-view";
+  document.getElementById("view").replaceChildren(root);
+  window.scrollTo(0, 0);
+  mounted = { id, view: (VIEWS[id]?.mount ?? mountNoDevice)(root) };
 }
 
-// ─── Data loaders ─────────────────────────────────────────────────────────────
+let renderQueued = false;
+
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  queueMicrotask(() => {
+    renderQueued = false;
+    applyLayout();
+    renderSidebar();
+    renderView();
+  });
+}
+
+// ─── Theme ────────────────────────────────────────────────────────────────────
+
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme() {
+  const { theme } = state.get("settings");
+  document.documentElement.dataset.theme = theme === "system" ? (prefersDark.matches ? "dark" : "light") : theme;
+}
+
+const applyLayout = () => selectLayout(knownState(currentPid())?.keyboard_layout);
+
+// ─── Data ─────────────────────────────────────────────────────────────────────
 
 async function refreshDevices() {
-  try {
-    const devices = await api.getDevices();
-    state.set("connectedDevices", devices);
-    const active = state.get("activeDevice");
-    if (active && !devices.find((d) => d.product_id === active.product_id)) {
-      state.set("activeDevice", null);
-    }
-  } catch (err) {
-    reportError(err);
-  }
+  const [connected, known] = await Promise.all([api.getDevices(), api.getAllDeviceStates()]);
+  state.set("connectedDevices", connected);
+  state.set("knownDeviceStates", known);
 }
 
-async function refreshKnownStates() {
-  try {
-    const all = await api.getAllDeviceStates();
-    state.set("knownDeviceStates", all ?? []);
-  } catch (_) {
-    // Non-fatal — backend may not yet implement this command
-  }
+async function refreshAccessibility() {
+  state.set("accessibilityGranted", await api.checkAccessibilityPermission());
 }
 
-async function refreshProfiles() {
-  try {
-    const profiles = await api.getProfiles();
-    state.set("profiles", profiles);
-  } catch (err) {
-    reportError(err);
+// ─── Prompts ──────────────────────────────────────────────────────────────────
+
+async function promptEnroll(pid) {
+  const profile = activeProfile();
+  if (!profile || profile.devices?.[pid] || state.get("settings").dont_ask_save_new_device) return;
+
+  const { confirmed, dialog } = await openDialog({
+    title: `${deviceName(pid)} connected`,
+    connected: true,
+    body: `
+      <p>Add it to the <strong>${esc(profile.name)}</strong> profile so its lighting and mappings are saved?</p>
+      <label class="app-inline"><input type="checkbox" name="dontAsk" class="app-checkbox"> Don't ask again</label>
+    `,
+    dismissLabel: "Skip",
+    confirmLabel: "Add to profile",
+  });
+  if (dialog.elements.dontAsk.checked) {
+    state.set("settings", await api.updateSettings({ dont_ask_save_new_device: true }));
   }
+  // The profile may have changed while the dialog was open.
+  const latest = findProfile(profile.id);
+  if (!confirmed || !latest || latest.devices?.[pid]) return;
+  await storeProfile({ ...latest, devices: { ...latest.devices, [pid]: defaultDeviceProfile(pid, knownState(pid)) } });
+  syncDraft();
 }
 
-async function refreshSettings() {
-  try {
-    const settings = await api.getSettings();
-    if (settings) state.set("settings", settings);
-  } catch (_) {
-    // Non-fatal
-  }
-}
-
-// ─── Enroll prompt ───────────────────────────────────────────────────────────
-
-async function handleEnrollPrompt(device) {
-  // Skip if "don't ask" flag is set
-  if (state.get("settings")?.dont_ask_save_new_device) return;
-
-  // Need an active profile
-  const activeId = state.get("activeProfileId");
-  const profiles = state.get("profiles") ?? [];
-  const profile = profiles.find((p) => p.id === activeId);
-  if (!profile) return;
-
-  const pid = device.product_id ?? device.pid;
-
-  // Skip if device is already in the profile
-  if (profile.devices && profile.devices[pid]) return;
-
-  // Build the modal body with a "don't ask again" checkbox
-  const bodyEl = document.createElement("div");
-  bodyEl.innerHTML = `
-    <p style="margin-bottom: var(--sp-3);">
-      <strong>${esc(device.name || `Device 0x${pid?.toString(16).toUpperCase()}`)}</strong>
-      just connected. Add it to profile <strong>${esc(profile.name)}</strong>?
-    </p>
-    <label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--text-secondary);">
-      <input type="checkbox" id="enroll-dont-ask" style="accent-color:var(--accent);">
-      Don't ask again
-    </label>
-  `;
-
-  const result = await modal({
-    title: "Enroll in profile?",
-    body: bodyEl,
-    buttons: [
-      { label: "Skip", variant: "ghost", value: "skip" },
-      { label: "Enroll", variant: "primary", value: "enroll" },
-    ],
-    dismissOnBackdrop: true,
+async function promptAccessibility() {
+  if (state.get("accessibilityGranted") || state.get("appInfo")?.os !== "macos") return;
+  const open = await confirmDialog({
+    title: "Allow Accessibility access",
+    message: "razer-kit needs it to remap keys and play macros. Enable razer-kit in System Settings, Privacy & Security, Accessibility.",
+    dismissLabel: "Later",
+    confirmLabel: "Open System Settings",
   });
-
-  const dontAsk = bodyEl.querySelector("#enroll-dont-ask")?.checked ?? false;
-
-  if (dontAsk) {
-    try {
-      // Start from the backend's current settings: the cached copy holds the
-      // boot-time active_profile_id and would overwrite a later Apply.
-      const current = (await api.getSettings()) ?? state.get("settings") ?? {};
-      const newSettings = { ...current, dont_ask_save_new_device: true };
-      await api.setSettings(newSettings);
-      state.set("settings", newSettings);
-    } catch (err) {
-      reportError(err);
-    }
-  }
-
-  if (result !== "enroll") return;
-
-  // The profile may have changed while the modal was open; build on the latest.
-  const latest = (state.get("profiles") ?? []).find((p) => p.id === profile.id) ?? profile;
-
-  // Build a DeviceProfile for this pid from knownDeviceStates if available
-  const known = state.get("knownDeviceStates") ?? [];
-  const ds = known.find((s) => (s.product_id ?? s.pid) === pid);
-  const deviceProfile = defaultDeviceProfile(pid, ds);
-
-  const updatedProfile = {
-    ...latest,
-    devices: { ...(latest.devices ?? {}), [pid]: deviceProfile },
-    updated_at: new Date().toISOString(),
-  };
-
-  try {
-    await api.saveProfile(updatedProfile);
-    const updatedProfiles = (state.get("profiles") ?? []).map((p) =>
-      p.id === updatedProfile.id ? updatedProfile : p
-    );
-    state.set("profiles", updatedProfiles);
-    toast(`Device enrolled in profile "${profile.name}"`);
-  } catch (err) {
-    reportError(err);
-  }
-}
-
-// ─── Event wiring ─────────────────────────────────────────────────────────────
-
-function wireEvents() {
-  state.subscribe("currentView", renderView);
-  state.subscribe("connectedDevices", () => {
-    if (state.get("currentView") === "devices") renderView();
-  });
-  state.subscribe("activeDevice", () => {
-    const view = state.get("currentView");
-    if (view === "devices" || view === "lighting") renderView();
-  });
-  state.subscribe("profiles", () => {
-    const slot = document.getElementById("profile-switcher");
-    if (slot) renderProfileSwitcher(slot);
-    if (state.get("currentView") === "profiles") renderView();
-  });
-  state.subscribe("activeProfileId", () => {
-    const slot = document.getElementById("profile-switcher");
-    if (slot) renderProfileSwitcher(slot);
-    const view = state.get("currentView");
-    if (view === "profiles" || view === "remap") renderView();
-  });
-  state.subscribe("knownDeviceStates", () => {
-    if (state.get("currentView") !== "devices") return;
-    // In a device's detail view only the info sidebar shows this data;
-    // re-rendering the whole view would reset the open tab and editors.
-    if (state.get("activeDevice")) refreshDeviceInfoSidebar();
-    else renderView();
-  });
-  state.subscribe("editingProfileId", () => {
-    if (state.get("currentView") === "profiles") renderView();
-  });
-
-  api.listen("device-event", async (evt) => {
-    await refreshDevices();
-    await refreshKnownStates();
-    const payload = evt?.payload;
-    if (payload?.kind === "connected") {
-      toast(`Connected: ${payload.name || "device"}`);
-      await handleEnrollPrompt(payload);
-    }
-  });
-
-  api.listen("device-state-changed", (evt) => {
-    const payload = evt?.payload;
-    if (!payload) return;
-    const known = state.get("knownDeviceStates") ?? [];
-    const pid = payload.product_id ?? payload.pid;
-    const idx = known.findIndex((d) => (d.product_id ?? d.pid) === pid);
-    if (idx >= 0) {
-      const updated = [...known];
-      updated[idx] = { ...updated[idx], ...payload };
-      state.set("knownDeviceStates", updated);
-    } else {
-      state.set("knownDeviceStates", [...known, payload]);
-    }
-  });
-
-  api.listen("lighting-changed", () => {
-    // The tray also wrote the change into the active profile.
-    refreshProfiles();
-    if (state.get("currentView") === "lighting") renderView();
-  });
-}
-
-// ─── Accessibility permission check ──────────────────────────────────────────
-
-let _accessibilityCheckedThisSession = false;
-
-async function checkAccessibility() {
-  if (_accessibilityCheckedThisSession) return;
-  _accessibilityCheckedThisSession = true;
-  try {
-    const granted = await api.checkAccessibilityPermission();
-    if (!granted) {
-      const bodyEl = document.createElement("div");
-      bodyEl.innerHTML = `
-        <p style="color:var(--text-secondary);font-size:var(--fs-md);">
-          razer-kit needs Accessibility access to intercept remapped keys and
-          play macros. Open
-          <strong>System Settings → Privacy &amp; Security → Accessibility</strong>
-          and enable razer-kit.
-        </p>
-      `;
-      const result = await modal({
-        title: "Accessibility permission required",
-        body: bodyEl,
-        buttons: [
-          { label: "Later", variant: "ghost", value: "later" },
-          { label: "Open Settings", variant: "primary", value: "open" },
-        ],
-      });
-      if (result === "open") {
-        api.openAccessibilitySettings().catch(() => {});
-      }
-    }
-  } catch (_) {
-    // Non-fatal — bridge may not be available in browser preview
-  }
+  if (open) await api.openAccessibilitySettings();
 }
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 
-async function boot() {
-  renderShell();
-  wireEvents();
-  await Promise.all([
-    refreshDevices(),
-    refreshProfiles(),
-    refreshKnownStates(),
-    refreshSettings(),
-  ]);
-  // Restore the profile the backend auto-applied at startup.
-  const savedActive = state.get("settings")?.active_profile_id;
-  if (savedActive && !state.get("activeProfileId")) state.set("activeProfileId", savedActive);
-  renderView();
-  await checkAccessibility();
+const guard = (fn) => (event) => Promise.resolve(fn(event?.payload)).catch(reportError);
+
+function wireEvents() {
+  [
+    "currentView", "connectedDevices", "knownDeviceStates", "selectedPid", "profiles", "activeProfileId",
+    "editingProfileId", "settings", "appInfo", "accessibilityGranted",
+  ].forEach((key) => state.subscribe(key, scheduleRender));
+  state.subscribe("settings", applyTheme);
+  prefersDark.addEventListener("change", applyTheme);
+  window.addEventListener("focus", guard(refreshAccessibility));
+
+  api.listen("device-event", guard(async (payload) => {
+    await refreshDevices();
+    syncSelection();
+    if (payload.kind === "connected") await promptEnroll(payload.product_id);
+  }));
+
+  api.listen("device-state-changed", guard((payload) => {
+    const known = state.get("knownDeviceStates");
+    const exists = known.some((d) => d.pid === payload.pid);
+    state.set("knownDeviceStates", exists
+      ? known.map((d) => (d.pid === payload.pid ? { ...d, ...payload } : d))
+      : [...known, payload]);
+    syncDraft();
+  }));
+
+  // The tray also wrote the change into the active profile.
+  api.listen("lighting-changed", guard(async () => {
+    await Promise.all([refreshProfiles(), refreshDevices()]);
+    syncDraft();
+  }));
+
+  api.listen("profile-applied", guard((payload) => followActiveProfile(payload.profile_id)));
 }
 
+async function boot() {
+  applyTheme();
+  await loadLayouts();
+  renderShell();
+  const results = await Promise.allSettled([
+    api.getSettings().then((settings) => {
+      state.set("settings", settings);
+      state.set("activeProfileId", settings.active_profile_id);
+    }),
+    api.getAppInfo().then((info) => state.set("appInfo", info)),
+    refreshDevices(),
+    refreshProfiles(),
+    refreshAccessibility(),
+  ]);
+  results.filter((r) => r.status === "rejected").forEach((r) => reportError(r.reason));
+  applyTheme();
+  syncSelection();
+  applyLayout();
+  wireEvents();
+  renderSidebar();
+  renderView();
+  await promptAccessibility();
+}
 
 boot().catch(reportError);

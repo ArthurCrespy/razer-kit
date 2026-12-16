@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirection};
-use razer_kit_core::storage::devices::{DeviceState, DeviceStore};
+use razer_kit_core::storage::devices::{DeviceState, DeviceStore, KeyboardLayout};
 use razer_kit_core::storage::settings::Settings;
 
 // A single mutex guards HOME mutation so tests run sequentially.
@@ -170,6 +170,7 @@ fn full_device_state() -> DeviceState {
         last_brightness: Some(200),
         last_dpi: Some((16_000, 16_000)),
         last_poll_rate: Some(1),
+        keyboard_layout: KeyboardLayout::Iso,
         connected: true,
         last_seen: "2026-04-13T00:00:00Z".into(),
     }
@@ -185,6 +186,7 @@ fn minimal_device_state() -> DeviceState {
         last_brightness: None,
         last_dpi: None,
         last_poll_rate: None,
+        keyboard_layout: KeyboardLayout::Ansi,
         connected: false,
         last_seen: "2026-04-13T01:00:00Z".into(),
     }
@@ -221,6 +223,7 @@ fn device_store_round_trip_two_devices() {
     assert_eq!(f.last_brightness, full.last_brightness);
     assert_eq!(f.last_dpi, full.last_dpi);
     assert_eq!(f.last_poll_rate, full.last_poll_rate);
+    assert_eq!(f.keyboard_layout, KeyboardLayout::Iso);
     assert_eq!(f.connected, full.connected);
     assert_eq!(f.last_seen, full.last_seen);
     // Verify lighting effect variant survives round-trip
@@ -290,6 +293,47 @@ fn device_store_set_connected_noop_for_unknown_pid() {
 }
 
 #[test]
+fn device_store_keyboard_layout_is_per_device() {
+    let _home = TempHome::new("devices-layout");
+    let mut store = DeviceStore::default();
+    let mut first = full_device_state();
+    first.keyboard_layout = KeyboardLayout::Ansi;
+    store.upsert(first);
+    store.upsert(minimal_device_state());
+
+    assert!(store.set_keyboard_layout(0x0257, KeyboardLayout::Iso));
+    store.save().unwrap();
+
+    let loaded = DeviceStore::load().unwrap();
+    let changed = loaded.get(0x0257).unwrap();
+    assert_eq!(changed.keyboard_layout, KeyboardLayout::Iso);
+    assert_eq!(changed.last_seen, "2026-04-13T00:00:00Z");
+    assert_eq!(
+        loaded.get(0x00C0).unwrap().keyboard_layout,
+        KeyboardLayout::Ansi
+    );
+}
+
+#[test]
+fn device_store_keyboard_layout_rejects_unknown_pid() {
+    let mut store = DeviceStore::default();
+    assert!(!store.set_keyboard_layout(0xDEAD, KeyboardLayout::Iso));
+    assert!(store.devices.is_empty());
+}
+
+#[test]
+fn device_store_old_file_without_layout_loads_as_ansi() {
+    let store: DeviceStore = serde_json::from_str(
+        r#"{"0x0257":{"pid":599,"name":"Razer Huntsman Mini","connected":false,"last_seen":"1"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        store.get(0x0257).unwrap().keyboard_layout,
+        KeyboardLayout::Ansi
+    );
+}
+
+#[test]
 fn device_store_lighting_effects_round_trip() {
     let _home = TempHome::new("devices-effects");
 
@@ -319,6 +363,7 @@ fn device_store_lighting_effects_round_trip() {
             last_brightness: None,
             last_dpi: None,
             last_poll_rate: None,
+            keyboard_layout: KeyboardLayout::default(),
             connected: false,
             last_seen: "2026-04-13T00:00:00Z".into(),
         };

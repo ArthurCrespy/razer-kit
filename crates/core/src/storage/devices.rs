@@ -7,6 +7,16 @@ use crate::features::lighting::LightingEffect;
 
 use super::devices_path;
 
+/// Physical key arrangement of a keyboard. It decides which LEDs the custom
+/// effect can reach. The hardware does not report it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyboardLayout {
+    #[default]
+    Ansi,
+    Iso,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeviceState {
     pub pid: u16,
@@ -23,6 +33,8 @@ pub struct DeviceState {
     pub last_dpi: Option<(u16, u16)>,
     #[serde(default)]
     pub last_poll_rate: Option<u8>,
+    #[serde(default)]
+    pub keyboard_layout: KeyboardLayout,
     pub connected: bool,
     pub last_seen: String,
 }
@@ -64,6 +76,15 @@ impl DeviceStore {
             s.connected = connected;
             s.last_seen = now_iso;
         }
+    }
+
+    /// Returns false when the device has never been seen.
+    pub fn set_keyboard_layout(&mut self, pid: u16, layout: KeyboardLayout) -> bool {
+        let Some(s) = self.devices.get_mut(&format_pid(pid)) else {
+            return false;
+        };
+        s.keyboard_layout = layout;
+        true
     }
 }
 
