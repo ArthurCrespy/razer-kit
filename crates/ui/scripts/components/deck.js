@@ -62,8 +62,10 @@ export function deckHtml({ describe, interactive = false, label, style = "" }) {
   };
   const gapHtml = (units) => `<span class="app-key-gap" style="flex-grow: ${units}"></span>`;
   return `
-    <div class="rk-deck app-deck" role="${interactive ? "group" : "img"}" aria-label="${esc(label)}" style="${style}">
-      ${rows.map((row) => `<div class="rk-deck-row">${rowHtml(row, keyHtml, gapHtml)}</div>`).join("")}
+    <div class="app-deck-fit">
+      <div class="rk-deck app-deck" role="${interactive ? "group" : "img"}" aria-label="${esc(label)}" style="${style}">
+        ${rows.map((row) => `<div class="rk-deck-row">${rowHtml(row, keyHtml, gapHtml)}</div>`).join("")}
+      </div>
     </div>
   `;
 }
