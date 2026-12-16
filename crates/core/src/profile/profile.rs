@@ -1,15 +1,26 @@
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
-use crate::features::mapping::KeyMapping;
 use crate::features::lighting::LightingEffect;
+use crate::features::macros::Macro;
+use crate::features::mapping::KeyMapping;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Profile {
-    pub id: String,
+    pub id: Uuid,
     pub name: String,
-    pub device_pid: u16,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub devices: HashMap<u16, DeviceProfile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceProfile {
+    pub pid: u16,
     pub lighting: LightingEffect,
     pub brightness: u8,
     #[serde(default)]
@@ -20,45 +31,50 @@ pub struct Profile {
     pub poll_rate: Option<u8>,
     #[serde(default)]
     pub key_mappings: Vec<KeyMapping>,
-    pub created_at: String,
-    pub updated_at: String,
+    #[serde(default)]
+    pub macros: Vec<Macro>,
 }
 
 impl Profile {
-    pub fn new(name: impl Into<String>, device_pid: u16) -> Self {
-        let now = now_timestamp();
+    pub fn new(name: impl Into<String>) -> Self {
+        let now = now_iso();
         Self {
-            id: generate_id(),
+            id: Uuid::new_v4(),
             name: name.into(),
-            device_pid,
+            created_at: now.clone(),
+            updated_at: now,
+            devices: HashMap::new(),
+        }
+    }
+
+    pub fn touch(&mut self) {
+        self.updated_at = now_iso();
+    }
+}
+
+impl DeviceProfile {
+    pub fn default_for(pid: u16) -> Self {
+        Self {
+            pid,
             lighting: LightingEffect::Spectrum,
             brightness: 255,
             dpi_x: None,
             dpi_y: None,
             poll_rate: None,
             key_mappings: Vec::new(),
-            created_at: now.clone(),
-            updated_at: now,
+            macros: Vec::new(),
         }
-    }
-
-    pub fn touch(&mut self) {
-        self.updated_at = now_timestamp();
     }
 }
 
-fn now_timestamp() -> String {
+/// Current wall-clock time as a Unix-epoch seconds string.
+///
+/// Stored timestamps are opaque strings; the frontend's `relativeTime` accepts
+/// both this format and ISO 8601.
+pub fn now_iso() -> String {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
         .to_string()
-}
-
-fn generate_id() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!("profile-{nanos:x}")
 }

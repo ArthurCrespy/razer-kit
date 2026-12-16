@@ -231,7 +231,6 @@ impl RazerPacket {
 }
 
 impl RazerPacket {
-
     pub fn get_firmware_version() -> RazerPacket {
         RazerPacket::new(0x00, 0x81, 0x02)
     }

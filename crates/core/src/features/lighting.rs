@@ -1,9 +1,38 @@
 use serde::{Deserialize, Serialize};
 
+use crate::database::DeviceType;
 use crate::error::RazerError;
 use crate::hid::device::{RazerDevice, DEFAULT_MAX_RETRIES};
-use crate::protocol::command::{NOSTORE, VARSTORE};
+use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, SCROLL_LED, VARSTORE};
 use crate::protocol::packet::RazerPacket;
+
+/// Resolve the LED zone IDs to address for a device, from its type and the
+/// `led_zones` hint of its database descriptor.
+pub fn led_zones(device_type: DeviceType, zones_hint: &[String]) -> Vec<u8> {
+    if device_type != DeviceType::Mouse {
+        return vec![BACKLIGHT_LED];
+    }
+    if zones_hint.is_empty() {
+        return vec![LOGO_LED, SCROLL_LED];
+    }
+    let mut out = Vec::with_capacity(zones_hint.len());
+    for zone in zones_hint {
+        match zone.to_lowercase().as_str() {
+            "logo" => out.push(LOGO_LED),
+            "scroll" => out.push(SCROLL_LED),
+            _ => {}
+        }
+    }
+    if out.is_empty() {
+        out.push(LOGO_LED);
+    }
+    out
+}
+
+/// LED zones for an opened device.
+pub fn led_zones_for_device(device: &RazerDevice) -> Vec<u8> {
+    led_zones(device.device_type, &device.descriptor().led_zones)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ColorMode {
@@ -161,9 +190,51 @@ impl LightingEngine {
         Ok(())
     }
 
+    pub fn preview_brightness(device: &RazerDevice, led: u8, level: u8) -> Result<(), RazerError> {
+        let packet = RazerPacket::ext_set_brightness(NOSTORE, led, level);
+        device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
+        Ok(())
+    }
+
     pub fn get_brightness(device: &RazerDevice, led: u8) -> Result<u8, RazerError> {
         let packet = RazerPacket::ext_get_brightness(VARSTORE, led);
         let response = device.send_packet_retry(&packet, DEFAULT_MAX_RETRIES)?;
         Ok(response.brightness())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{led_zones, LightingEffect};
+    use crate::database::DeviceType;
+    use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, VARSTORE};
+
+    /// Byte offset of `arguments[0]` (the storage flag) in a serialized packet.
+    const ARG0: usize = 8;
+
+    #[test]
+    fn preview_effect_uses_nostore() {
+        let effect = LightingEffect::Static {
+            r: 10,
+            g: 20,
+            b: 30,
+        };
+        let persistent = effect.to_packet(VARSTORE, BACKLIGHT_LED).serialize();
+        let preview = effect.to_packet(NOSTORE, BACKLIGHT_LED).serialize();
+        assert_eq!(persistent[ARG0], VARSTORE);
+        assert_eq!(preview[ARG0], NOSTORE);
+    }
+
+    #[test]
+    fn keyboard_zones_use_backlight_led() {
+        assert_eq!(led_zones(DeviceType::Keyboard, &[]), vec![BACKLIGHT_LED]);
+    }
+
+    #[test]
+    fn mouse_zones_follow_descriptor_hint() {
+        assert_eq!(
+            led_zones(DeviceType::Mouse, &["logo".to_string()]),
+            vec![LOGO_LED]
+        );
     }
 }

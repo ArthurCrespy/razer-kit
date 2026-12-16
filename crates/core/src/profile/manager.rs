@@ -1,71 +1,69 @@
 use crate::database::DeviceType;
 use crate::error::RazerError;
-use crate::features::lighting::{LightingEffect, LightingEngine};
+use crate::features::lighting::{led_zones_for_device, LightingEngine};
 use crate::hid::device::{RazerDevice, DEFAULT_MAX_RETRIES};
-use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, SCROLL_LED};
 use crate::protocol::packet::RazerPacket;
 
-use super::profile::Profile;
-use super::storage;
+use super::profile::{DeviceProfile, Profile};
 
 pub struct ProfileManager;
 
 impl ProfileManager {
-    pub fn create_default_profile(pid: u16) -> Profile {
-        let mut profile = Profile::new("Default", pid);
-        profile.lighting = LightingEffect::Spectrum;
-        profile.brightness = 255;
-        profile
+    /// Create a new profile seeded with one device's defaults.
+    pub fn new_with_device(name: impl Into<String>, pid: u16) -> Profile {
+        let mut p = Profile::new(name);
+        p.devices.insert(pid, DeviceProfile::default_for(pid));
+        p
     }
 
-    pub fn apply_profile(device: &RazerDevice, profile: &Profile) -> Result<(), RazerError> {
-        let zones = zones_for(device.device_type);
-        LightingEngine::apply_effect_all_zones(device, &profile.lighting, zones)?;
-        for &led in zones {
-            LightingEngine::set_brightness(device, led, profile.brightness)?;
+    /// Apply a single `DeviceProfile` to a `RazerDevice` (VARSTORE, persistent).
+    pub fn apply_device_profile(
+        device: &RazerDevice,
+        dp: &DeviceProfile,
+    ) -> Result<(), RazerError> {
+        for led in led_zones_for_device(device) {
+            LightingEngine::apply_effect(device, &dp.lighting, led)?;
+            LightingEngine::set_brightness(device, led, dp.brightness)?;
         }
 
         if device.device_type == DeviceType::Mouse {
-            if let (Some(x), Some(y)) = (profile.dpi_x, profile.dpi_y) {
+            if let (Some(x), Some(y)) = (dp.dpi_x, dp.dpi_y) {
                 device.send_packet_retry(&RazerPacket::set_dpi_xy(x, y), DEFAULT_MAX_RETRIES)?;
             }
         }
 
-        if let Some(rate) = profile.poll_rate {
+        if let Some(rate) = dp.poll_rate {
             device.send_packet_retry(&RazerPacket::set_poll_rate(rate), DEFAULT_MAX_RETRIES)?;
         }
 
         Ok(())
     }
 
-    pub fn activate(device: &RazerDevice, profile: &Profile) -> Result<(), RazerError> {
-        Self::apply_profile(device, profile)?;
-        storage::save_active_profile_id(&profile.id)?;
-        Ok(())
-    }
-
-    /// Returns `Ok(None)` when there is no active profile on disk, when the
-    /// file no longer exists, or it targets a different device PID
-    pub fn auto_restore(device: &RazerDevice) -> Result<Option<Profile>, RazerError> {
-        let Some(id) = storage::load_active_profile_id()? else {
-            return Ok(None);
-        };
-        let profile = match storage::load_profile(&id) {
-            Ok(p) => p,
-            Err(RazerError::ProfileError(_)) => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        if profile.device_pid != device.product_id {
-            return Ok(None);
+    /// Apply every device in the profile that has a matching `RazerDevice` in `devices`.
+    /// Silently skips PIDs that aren't currently connected. A failure on one
+    /// device is logged and does not prevent the remaining devices from being
+    /// applied; an error is returned only when no device could be applied.
+    /// Returns the list of PIDs that were successfully applied.
+    pub fn apply_profile<'a, F>(profile: &Profile, mut resolve: F) -> Result<Vec<u16>, RazerError>
+    where
+        F: FnMut(u16) -> Option<&'a RazerDevice>,
+    {
+        let mut applied = Vec::new();
+        let mut first_err = None;
+        for (pid, dp) in &profile.devices {
+            if let Some(dev) = resolve(*pid) {
+                match Self::apply_device_profile(dev, dp) {
+                    Ok(()) => applied.push(*pid),
+                    Err(e) => {
+                        log::warn!("apply_profile: device 0x{pid:04X} failed: {e}");
+                        first_err.get_or_insert(e);
+                    }
+                }
+            }
         }
-        Self::apply_profile(device, &profile)?;
-        Ok(Some(profile))
-    }
-}
-
-fn zones_for(device_type: DeviceType) -> &'static [u8] {
-    match device_type {
-        DeviceType::Keyboard => &[BACKLIGHT_LED],
-        DeviceType::Mouse => &[LOGO_LED, SCROLL_LED],
+        match first_err {
+            Some(e) if applied.is_empty() => Err(e),
+            _ => Ok(applied),
+        }
     }
 }

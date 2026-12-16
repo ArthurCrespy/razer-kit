@@ -11,6 +11,27 @@ thiserror = { workspace = true }
 log = { workspace = true }
 dirs = { workspace = true }
 hidapi = { workspace = true }
+uuid = { workspace = true }
+
+[[test]]
+name = "lighting_tests"
+path = "tests/features/lighting_tests.rs"
+
+[[test]]
+name = "profile_tests"
+path = "tests/profile/profile_tests.rs"
+
+[[test]]
+name = "command_tests"
+path = "tests/protocol/command_tests.rs"
+
+[[test]]
+name = "packet_tests"
+path = "tests/protocol/packet_tests.rs"
+
+[[test]]
+name = "storage_tests"
+path = "tests/storage/storage_tests.rs"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rdev = { version = "0.5", features = ["unstable_grab"] }

@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use razer_kit_core::features::mapping::{KeyAction, KeyCode, KeyMapping};
 use razer_kit_core::features::lighting::{ColorMode, LightingEffect};
-use razer_kit_core::profile::profile::Profile;
+use razer_kit_core::features::mapping::{KeyAction, KeyCode, KeyMapping};
+use razer_kit_core::profile::manager::ProfileManager;
+use razer_kit_core::profile::profile::{DeviceProfile, Profile};
 use razer_kit_core::profile::storage;
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -54,86 +55,149 @@ impl Drop for TempHome {
     }
 }
 
-fn sample_profile() -> Profile {
-    let mut p = Profile::new("Gaming", 0x0257);
-    p.lighting = LightingEffect::Breathing {
-        mode: ColorMode::Dual,
-        r1: 0x00,
-        g1: 0xFF,
-        b1: 0x00,
-        r2: 0xFF,
-        g2: 0x00,
-        b2: 0x00,
-    };
-    p.brightness = 200;
-    p.dpi_x = Some(16000);
-    p.dpi_y = Some(16000);
-    p.poll_rate = Some(0x01);
-    p.key_mappings.push(KeyMapping {
-        source: KeyCode("CapsLock".into()),
-        action: KeyAction::Keystroke(KeyCode("Escape".into())),
-    });
+fn sample_device_profile(pid: u16) -> DeviceProfile {
+    DeviceProfile {
+        pid,
+        lighting: LightingEffect::Breathing {
+            mode: ColorMode::Dual,
+            r1: 0x00,
+            g1: 0xFF,
+            b1: 0x00,
+            r2: 0xFF,
+            g2: 0x00,
+            b2: 0x00,
+        },
+        brightness: 200,
+        dpi_x: Some(16000),
+        dpi_y: Some(16000),
+        poll_rate: Some(0x01),
+        key_mappings: vec![KeyMapping {
+            source: KeyCode("CapsLock".into()),
+            action: KeyAction::Keystroke(KeyCode("Escape".into())),
+        }],
+        macros: Vec::new(),
+    }
+}
+
+fn sample_profile_two_devices() -> Profile {
+    let mut p = Profile::new("Gaming");
+    p.devices.insert(0x0257, sample_device_profile(0x0257));
+    p.devices.insert(0x00C0, sample_device_profile(0x00C0));
     p
 }
 
+// ── struct shape ────────────────────────────────────────────────────────────
+
 #[test]
-fn new_profile_has_nonempty_id_and_timestamps() {
-    let p = Profile::new("x", 0x1234);
-    assert!(!p.id.is_empty());
+fn new_profile_has_uuid_id_and_timestamps() {
+    let p = Profile::new("test");
+    // Uuid is non-nil
+    assert_ne!(p.id, uuid::Uuid::nil());
     assert!(!p.created_at.is_empty());
     assert_eq!(p.created_at, p.updated_at);
+    assert!(p.devices.is_empty());
 }
+
+#[test]
+fn touch_updates_updated_at() {
+    let mut p = Profile::new("t");
+    p.updated_at = "0".to_string();
+    p.touch();
+    let secs: u64 = p.updated_at.parse().expect("unix-seconds timestamp");
+    assert!(
+        secs > 0,
+        "touch must refresh updated_at, got {}",
+        p.updated_at
+    );
+}
+
+#[test]
+fn new_with_device_produces_one_entry() {
+    let p = ProfileManager::new_with_device("Solo", 0x0257);
+    assert_eq!(p.devices.len(), 1);
+    let dp = p.devices.get(&0x0257).expect("entry for pid 0x0257");
+    assert_eq!(dp.pid, 0x0257);
+    assert_eq!(dp.brightness, 255);
+}
+
+#[test]
+fn default_for_has_spectrum_and_full_brightness() {
+    let dp = DeviceProfile::default_for(0x00C0);
+    assert_eq!(dp.pid, 0x00C0);
+    assert!(matches!(dp.lighting, LightingEffect::Spectrum));
+    assert_eq!(dp.brightness, 255);
+    assert!(dp.dpi_x.is_none());
+    assert!(dp.key_mappings.is_empty());
+}
+
+// ── JSON round-trip ──────────────────────────────────────────────────────────
+
+#[test]
+fn profile_json_roundtrip_two_devices() {
+    let original = sample_profile_two_devices();
+    let json = serde_json::to_string_pretty(&original).unwrap();
+    let restored: Profile = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(restored.id, original.id);
+    assert_eq!(restored.name, original.name);
+    assert_eq!(restored.devices.len(), 2);
+
+    let dp_kbd = restored.devices.get(&0x0257).unwrap();
+    assert_eq!(dp_kbd.brightness, 200);
+    assert_eq!(dp_kbd.dpi_x, Some(16000));
+
+    let dp_mouse = restored.devices.get(&0x00C0).unwrap();
+    assert_eq!(dp_mouse.poll_rate, Some(0x01));
+    assert_eq!(dp_mouse.key_mappings.len(), 1);
+}
+
+// ── file storage ────────────────────────────────────────────────────────────
 
 #[test]
 fn save_and_load_round_trip() {
     let _home = TempHome::new("roundtrip");
-    let profile = sample_profile();
+    let profile = sample_profile_two_devices();
     storage::save_profile(&profile).unwrap();
-    let loaded = storage::load_profile(&profile.id).unwrap();
-    assert_eq!(profile, loaded);
+    let loaded = storage::load_profile(profile.id).unwrap();
+    assert_eq!(loaded.id, profile.id);
+    assert_eq!(loaded.name, profile.name);
+    assert_eq!(loaded.devices.len(), 2);
 }
 
 #[test]
 fn load_all_returns_every_saved_profile() {
     let _home = TempHome::new("loadall");
-    let a = Profile::new("A", 0x0001);
-    let mut b = Profile::new("B", 0x0002);
-    b.id = format!("{}-b", a.id);
+    let a = Profile::new("Alpha");
+    let b = Profile::new("Beta");
     storage::save_profile(&a).unwrap();
     storage::save_profile(&b).unwrap();
     let mut all = storage::load_all_profiles().unwrap();
     all.sort_by(|x, y| x.name.cmp(&y.name));
     assert_eq!(all.len(), 2);
-    assert_eq!(all[0].name, "A");
-    assert_eq!(all[1].name, "B");
+    assert_eq!(all[0].name, "Alpha");
+    assert_eq!(all[1].name, "Beta");
 }
 
 #[test]
 fn delete_is_idempotent() {
     let _home = TempHome::new("delete");
-    let p = sample_profile();
+    let p = sample_profile_two_devices();
     storage::save_profile(&p).unwrap();
-    storage::delete_profile(&p.id).unwrap();
-    storage::delete_profile(&p.id).unwrap();
-    assert!(storage::load_profile(&p.id).is_err());
+    storage::delete_profile(p.id).unwrap();
+    // second delete must not error
+    storage::delete_profile(p.id).unwrap();
+    assert!(storage::load_profile(p.id).is_err());
 }
 
-#[test]
-fn active_profile_id_round_trip() {
-    let _home = TempHome::new("active");
-    assert_eq!(storage::load_active_profile_id().unwrap(), None);
-    storage::save_active_profile_id("profile-abc").unwrap();
-    assert_eq!(
-        storage::load_active_profile_id().unwrap(),
-        Some("profile-abc".into())
-    );
-    storage::clear_active_profile_id().unwrap();
-    assert_eq!(storage::load_active_profile_id().unwrap(), None);
-}
+// ── apply_profile skip path ──────────────────────────────────────────────────
 
 #[test]
-fn invalid_id_is_rejected() {
-    let _home = TempHome::new("invalidid");
-    assert!(storage::load_profile("").is_err());
-    assert!(storage::load_profile("../escape").is_err());
+fn apply_profile_skips_unresolved_pids() {
+    let profile = sample_profile_two_devices();
+    // resolver always returns None → no device matched
+    let applied = ProfileManager::apply_profile(&profile, |_pid| {
+        None::<&razer_kit_core::hid::device::RazerDevice>
+    })
+    .unwrap();
+    assert!(applied.is_empty());
 }

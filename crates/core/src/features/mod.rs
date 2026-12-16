@@ -1,5 +1,5 @@
 pub mod frame;
-pub mod modes;
-pub mod mapping;
 pub mod lighting;
 pub mod macros;
+pub mod mapping;
+pub mod modes;
