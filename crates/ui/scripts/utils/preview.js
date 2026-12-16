@@ -1,6 +1,7 @@
 /** Colours the keyboard preview and the profile strips from a `LightingEffect`. */
 
 const STRIP_CELLS = 15;
+const LAST_LED_COLUMN = 14;
 const STARLIGHT_KEYS = new Set([2, 9, 17, 23, 31, 38, 44, 52, 57]);
 const REACTIVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const REACTIVE_CELLS = new Set([2, 3, 4]);
@@ -63,7 +64,11 @@ export function haloColor(lighting) {
   }
 }
 
-/** The 15 cells of a profile's LED strip; null marks an unlit cell. */
+/**
+ * The 15 cells of a profile's LED strip, one per unit of keyboard width; null
+ * marks an unlit cell. LED columns start at 1, and the last one is under
+ * Backspace, which is two units wide.
+ */
 export function ledStrip(lighting) {
   return Array.from({ length: STRIP_CELLS }, (_, i) => {
     const ratio = (i + 0.5) / STRIP_CELLS;
@@ -77,7 +82,8 @@ export function ledStrip(lighting) {
       case "breathing":
         return sequenceColor(lighting, i, ratio);
       case "custom": {
-        const led = lighting.keys.find((k) => k.col === i);
+        const column = Math.min(i + 1, LAST_LED_COLUMN);
+        const led = lighting.keys.find((k) => k.col === column);
         return led ? rgb(led.r, led.g, led.b) : null;
       }
       case "static":

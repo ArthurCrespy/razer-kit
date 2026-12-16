@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { hsvToRgb, rgbToHsv } from "../scripts/components/color-picker.js";
@@ -63,6 +64,22 @@ test("led strips have 15 cells, unlit without lighting", () => {
     assert.equal(ledStrip(controlsToLighting({ ...defaultControls(), effect: id })).length, 15);
   }
   assert.deepEqual(new Set(ledStrip(undefined)), new Set([null]));
+});
+
+test("the strip of a fully painted keyboard has no unlit cell", () => {
+  for (const name of ["us-ansi-60", "iso-60"]) {
+    const layout = JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8"));
+    const keys = layout.keys.reduce((painted, key) => paintKey(painted, key.led, [1, 2, 3]), []);
+    assert.deepEqual(new Set(ledStrip({ type: "custom", keys })), new Set(["rgb(1 2 3)"]), name);
+  }
+});
+
+test("the strip follows the keyboard from left to right", () => {
+  const lit = (col) => ledStrip({ type: "custom", keys: [{ row: 0, col, r: 1, g: 2, b: 3 }] })
+    .flatMap((color, cell) => (color ? [cell] : []));
+  assert.deepEqual(lit(1), [0]);
+  assert.deepEqual(lit(2), [1]);
+  assert.deepEqual(lit(14), [13, 14]);
 });
 
 test("a new device profile starts from the last known state", () => {
