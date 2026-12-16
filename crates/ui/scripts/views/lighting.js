@@ -124,19 +124,25 @@ export function mountLighting(root) {
     const e = effect();
     return `
       <h2 class="rk-card-title">Settings</h2>
-      ${e.colorMode ? segmentedHtml("Color mode", "color-mode", COLOR_MODES.map((m) => [m, m]), controls.colorMode) : ""}
-      ${e.direction ? segmentedHtml("Direction", "direction", DIRECTIONS, controls.direction) : ""}
-      ${colorHtml()}
-      ${e.paint ? `
-        <div class="rk-actions">
-          <button type="button" class="rk-btn rk-btn-sm" data-action="fill" data-focus="fill">Fill all keys</button>
-          <button type="button" class="rk-btn rk-btn-sm" data-action="clear" data-focus="clear"${controls.keys.length ? "" : " disabled"}>Clear</button>
-        </div>` : ""}
-      <label class="rk-slider">
-        <span class="rk-slider-head">Brightness <span class="rk-slider-value" data-brightness>${brightness()}%</span></span>
-        <input type="range" min="10" max="100" value="${brightness()}" data-input="brightness" data-focus="brightness">
-      </label>
-      ${speedHtml()}
+      <div class="app-settings-columns">
+        <div class="app-settings-column">
+          ${e.colorMode ? segmentedHtml("Color mode", "color-mode", COLOR_MODES.map((m) => [m, m]), controls.colorMode) : ""}
+          ${e.direction ? segmentedHtml("Direction", "direction", DIRECTIONS, controls.direction) : ""}
+          ${colorHtml()}
+          ${e.paint ? `
+            <div class="rk-actions">
+              <button type="button" class="rk-btn rk-btn-sm" data-action="fill" data-focus="fill">Fill all keys</button>
+              <button type="button" class="rk-btn rk-btn-sm" data-action="clear" data-focus="clear"${controls.keys.length ? "" : " disabled"}>Clear</button>
+            </div>` : ""}
+        </div>
+        <div class="app-settings-column">
+          <label class="rk-slider">
+            <span class="rk-slider-head">Brightness <span class="rk-slider-value" data-brightness>${brightness()}%</span></span>
+            <input type="range" min="10" max="100" value="${brightness()}" data-input="brightness" data-focus="brightness">
+          </label>
+          ${speedHtml()}
+        </div>
+      </div>
     `;
   }
 
@@ -145,7 +151,7 @@ export function mountLighting(root) {
     setHtml(root, `
       ${pageHeaderHtml("Lighting", profilePickerHtml() + saveButtonHtml())}
       ${keyboard ? `<section class="rk-card app-hero" aria-label="Live preview" data-preview>${previewHtml()}</section>` : ""}
-      <div class="app-grid app-grid-wide app-grid-lighting">
+      <div class="app-lighting-cards">
         <section class="rk-card app-card-tight">
           <h2 class="rk-card-title">Effect</h2>
           <div class="rk-tiles">
