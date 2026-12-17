@@ -108,7 +108,10 @@ mod macos {
 
         fn disable(&self) -> Result<(), String> {
             self.remove_legacy_agent()?;
-            if self.service.status() == ServiceStatus::Enabled {
+            if matches!(
+                self.service.status(),
+                ServiceStatus::Enabled | ServiceStatus::RequiresApproval
+            ) {
                 self.service.unregister()?;
             }
             Ok(())
@@ -155,7 +158,7 @@ mod macos {
 
             fn unregister(&self) -> Result<(), String> {
                 match self.status.replace(ServiceStatus::NotRegistered) {
-                    ServiceStatus::Enabled => Ok(()),
+                    ServiceStatus::Enabled | ServiceStatus::RequiresApproval => Ok(()),
                     _ => Err("not registered".into()),
                 }
             }
@@ -217,6 +220,14 @@ mod macos {
             let item = item(ServiceStatus::RequiresApproval, false);
             assert_eq!(item.enable(), Err(NEEDS_APPROVAL.into()));
             assert!(!item.is_enabled());
+        }
+
+        #[test]
+        fn disable_unregisters_an_item_waiting_for_approval() {
+            let item = item(ServiceStatus::RequiresApproval, false);
+            let _ = item.enable();
+            item.disable().unwrap();
+            assert_eq!(item.service.status(), ServiceStatus::NotRegistered);
         }
     }
 }
