@@ -146,6 +146,7 @@ b { font-weight: 600; }
 .app-popover { position: fixed; z-index: 10; width: 260px; }
 .app-popover-menu { padding: 0; }
 .app-menu { display: flex; flex-direction: column; gap: var(--space-2); max-height: 60vh; padding: var(--space-6); overflow-y: auto; overflow-wrap: anywhere; }
-.app-menu .rk-list-row:hover { background: var(--surface-sunken); }
+.app-menu .rk-list-row:disabled { opacity: 0.45; cursor: not-allowed; }
+.app-menu .rk-list-row:hover:enabled { background: var(--surface-sunken); }
 .toast-container { position: fixed; right: var(--space-20); bottom: var(--space-20); z-index: 30; display: flex; flex-direction: column; gap: var(--space-8); max-width: 420px; }
 .toast { border: 1px solid var(--danger-border); box-shadow: var(--shadow-popover); overflow-wrap: anywhere; }

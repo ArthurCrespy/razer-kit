@@ -12,14 +12,14 @@ export function pickerHtml({ action, label, text, note = "", className = "" }) {
   `;
 }
 
-// `options` holds `[value, text]` pairs
+// `options` holds `[value, text, disabled]` entries
 export function openMenu(button, { label, options, current, onPick }) {
   const menu = document.createElement("div");
   menu.className = "app-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", label);
-  menu.innerHTML = options.map(([value, text]) => `
-    <button type="button" class="rk-list-row" role="menuitemradio" aria-checked="${value === current}" data-value="${esc(value)}">
+  menu.innerHTML = options.map(([value, text, disabled = false]) => `
+    <button type="button" class="rk-list-row" role="menuitemradio" aria-checked="${value === current}" data-value="${esc(value)}"${disabled ? " disabled" : ""}>
       <span class="app-grow">${esc(text)}</span>
       ${value === current ? icon("check", 16) : ""}
     </button>
@@ -36,8 +36,8 @@ export function openMenu(button, { label, options, current, onPick }) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const items = [...menu.querySelectorAll("button")];
+    const items = [...menu.querySelectorAll("button:not(:disabled)")];
     items.at((items.indexOf(document.activeElement) + step) % items.length).focus();
   });
-  (menu.querySelector('[aria-checked="true"]') ?? menu.querySelector("button")).focus();
+  (menu.querySelector('[aria-checked="true"]:not(:disabled)') ?? menu.querySelector("button:not(:disabled)")).focus();
 }

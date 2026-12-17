@@ -1,5 +1,5 @@
 import { api, reportError } from "../api.js";
-import { deckHtml, keyName } from "../components/deck.js";
+import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
 import { openMenu, pickerHtml } from "../components/menu.js";
 import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
@@ -8,12 +8,10 @@ import { icon } from "../icons.js";
 import { currentPid, currentProfile, draft, editRemap, isKeyboard, unreachableKeys } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
-import { captureKeys, keyLabel, toKeyCode } from "../utils/keys.js";
+import { captureKeys, holdKeys, keyLabel, toKeyCode } from "../utils/keys.js";
 import {
   ACTION_TYPES, actionKind, actionSummary, buildAction, findMapping, holdKeyPatch, layerMappings, readAction, setMapping,
 } from "../utils/mappings.js";
-
-const HOLD_KEYS = ["ControlRight", "AltGr", "ShiftRight", "MetaRight", "CapsLock", "Function"];
 
 // No key is selected when the page opens, unless the "Assigned to" link of a macro asked for one
 let target = { layer: "standard", source: null };
@@ -224,13 +222,13 @@ export function mountRemap(root) {
     },
     record,
     "hold-key": (el) => {
-      const current = holdKey() ?? "";
-      const reachable = HOLD_KEYS.filter((key) => !unreachableKeys(currentPid()).includes(key));
-      const keys = !current || reachable.includes(current) ? reachable : [current, ...reachable];
+      const keys = holdKeys(layoutKeys()).filter((key) => !unreachableKeys(currentPid()).includes(key));
+      // macOS does not report the release of Caps Lock
+      const disabled = (key) => key === "CapsLock" && state.get("appInfo")?.os === "macos";
       openMenu(el, {
         label: "Hold",
-        options: [["", "None"], ...keys.map((key) => [key, keyLabel(key)])],
-        current,
+        options: [["", "None"], ...keys.map((key) => [key, keyLabel(key), disabled(key)])],
+        current: holdKey() ?? "",
         onPick: (key) => editRemap(holdKeyPatch(mappings(), key)),
       });
     },

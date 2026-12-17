@@ -47,6 +47,17 @@ export function keyLabel(keyCode) {
   return keyCode;
 }
 
+// Keys of a layout offered to hold Hypershift: Esc, Tab, Caps, then the row of Ctrl up to the right Ctrl, without Space
+export function holdKeys(layoutKeys) {
+  const ctrl = layoutKeys.find((k) => k.id === "ControlLeft");
+  const end = layoutKeys.find((k) => k.id === "ControlRight")?.col ?? Infinity;
+  const inCtrlRow = (k) => ctrl && k.row === ctrl.row && k.col >= ctrl.col && k.col <= end && k.id !== "Space";
+  return [
+    ...["Escape", "Tab", "CapsLock"].filter((id) => layoutKeys.some((k) => k.id === id)),
+    ...layoutKeys.filter(inCtrlRow).map((k) => toKeyCode(k.id)).filter(Boolean),
+  ];
+}
+
 export const isModifier = (keyCode) => MODIFIERS.has(keyCode);
 
 // Capture the next key (or, with `shortcut`, the next chord ending in a non-modifier key) pressed in the window
