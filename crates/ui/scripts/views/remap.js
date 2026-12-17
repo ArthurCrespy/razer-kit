@@ -51,11 +51,9 @@ export function mountRemap(root) {
     if (unreachableKeys(currentPid()).includes(source)) return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
     if (source === holdKey()) return { className: "rk-key-dim", disabled: true, aria: `${name}, Hypershift key` };
     const mapped = findMapping(mappings(), target.layer, source) != null;
-    const selected = source === target.source;
-    const dim = target.layer === "hypershift" && !mapped && !selected;
     return {
-      className: `${mapped ? "rk-key-mapped" : ""} ${dim ? "rk-key-dim" : ""}`,
-      pressed: selected,
+      className: mapped ? "rk-key-mapped" : "",
+      pressed: source === target.source,
       aria: `${name}${mapped ? ", remapped" : ""}`,
     };
   }
