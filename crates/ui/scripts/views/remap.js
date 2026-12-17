@@ -115,6 +115,7 @@ export function mountRemap(root) {
   };
 
   function editorHtml() {
+    const settings = actionRowHtml();
     return `
       <section class="rk-card app-card-tight" aria-label="Action">
         <div class="app-inline app-editor-head">
@@ -122,35 +123,38 @@ export function mountRemap(root) {
             <h2 class="rk-card-title">Key</h2>
             <span class="rk-keychip">${esc(keyLabel(target.source))}</span>
             <span>on ${layerName()}</span>` : '<h2 class="rk-card-title">Select a key</h2>'}
+          <span class="app-grow"></span>
+          <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove"${currentMapping() ? "" : " disabled"}>Remove mapping</button>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="apply" data-focus="apply"${canApply() ? "" : " disabled"}>Apply</button>
         </div>
         <div class="rk-tiles" role="group" aria-label="Action">
           ${ACTION_TYPES.map((t) => `<button type="button" class="rk-tile" data-action="type" data-value="${t.id}" data-focus="type-${t.id}" ${pressed(target.source != null && t.id === edit.type)}${target.source ? "" : " disabled"}>${icon(t.id)}<span>${t.label}</span></button>`).join("")}
         </div>
       </section>
-      <section class="rk-card app-card-settings app-editor-settings" aria-label="Settings">
-        <h2 class="rk-card-title">Settings</h2>
-        <div class="app-action-row">${actionRowHtml()}</div>
-        <div class="app-card-foot">
-          <button type="button" class="rk-btn rk-btn-danger" data-action="remove"${currentMapping() ? "" : " disabled"}>Remove mapping</button>
-          <button type="button" class="rk-btn" data-action="apply" data-focus="apply"${canApply() ? "" : " disabled"}>Apply</button>
-        </div>
-      </section>
+      ${settings ? `
+        <section class="rk-card app-card-settings app-editor-settings" aria-label="Settings">
+          <h2 class="rk-card-title">Settings</h2>
+          <div class="app-action-row">${settings}</div>
+        </section>` : ""}
     `;
   }
 
   function listHtml() {
     const list = layerMappings(mappings(), target.layer);
+    if (!list.length) return "";
     return `
-      <h2 class="rk-card-title">${layerName()} mappings</h2>
-      <div class="rk-list app-mappings">
-        ${list.map((m) => `
-          <button type="button" class="rk-list-row app-mapping" data-action="select" data-value="${esc(m.source)}" data-focus="mapping-${esc(m.source)}" ${pressed(m.source === target.source)}>
-            <span class="rk-keychip">${esc(keyLabel(m.source))}</span>
-            ${icon("arrow", 14)}
-            <span>${esc(actionSummary(m.action, macros()))}</span>
-            <span class="rk-meta">${actionKind(m.action)}</span>
-          </button>`).join("")}
-      </div>
+      <section class="rk-card app-card-tight" aria-label="Mappings">
+        <h2 class="rk-card-title">${layerName()} mappings</h2>
+        <div class="rk-list app-mappings">
+          ${list.map((m) => `
+            <button type="button" class="rk-list-row app-mapping" data-action="select" data-value="${esc(m.source)}" data-focus="mapping-${esc(m.source)}" ${pressed(m.source === target.source)}>
+              <span class="rk-keychip">${esc(keyLabel(m.source))}</span>
+              ${icon("arrow", 14)}
+              <span>${esc(actionSummary(m.action, macros()))}</span>
+              <span class="rk-meta">${actionKind(m.action)}</span>
+            </button>`).join("")}
+        </div>
+      </section>
     `;
   }
 
@@ -172,7 +176,7 @@ export function mountRemap(root) {
       </section>
       <div class="app-stack">
         <div class="app-stack" data-editor>${editorHtml()}</div>
-        <section class="rk-card app-card-tight">${listHtml()}</section>
+        ${listHtml()}
       </div>
     `);
   }

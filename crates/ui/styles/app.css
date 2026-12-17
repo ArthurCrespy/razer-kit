@@ -38,7 +38,6 @@ b { font-weight: 600; }
 .app-stack .rk-tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .app-card-tight { gap: var(--space-12); }
 .app-card-settings { gap: 18px; }
-.app-card-foot { margin-top: auto; display: flex; justify-content: flex-end; gap: var(--space-8); }
 .app-control { display: flex; flex-direction: column; gap: var(--space-8); color: var(--ink-secondary); }
 .app-control .rk-card-title { color: var(--ink); }
 .app-control-head { display: flex; align-items: center; justify-content: space-between; min-height: 18px; }

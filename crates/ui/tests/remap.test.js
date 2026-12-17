@@ -27,3 +27,16 @@ test("no key is selected on arrival, unless a macro leads to one", () => {
   assert.match(open(), /data-focus="mapping-KeyA" aria-pressed="true"/);
   assert.match(open(), /Select a key/);
 });
+
+test("the settings and the mappings are only shown when there are some", () => {
+  const load = (key_mappings) => draft.load({ pid: 1, key_mappings, macros: [], hypershift_key: null });
+  const openOn = (action) => {
+    load(action ? [{ ...mapping, action }] : []);
+    openMapping("standard", "KeyA");
+    return open();
+  };
+
+  assert.match(openOn({ keystroke: "KeyB" }), /aria-label="Settings"[^]*aria-label="Mappings"/);
+  assert.doesNotMatch(openOn("disable"), /aria-label="Settings"/);
+  assert.doesNotMatch(openOn(null), /aria-label="(Settings|Mappings)"/);
+});
