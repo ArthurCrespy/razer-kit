@@ -133,7 +133,7 @@ export function mountSettings(root) {
         <section class="rk-rows app-rows">
           <div class="rk-row app-about">
             ${wordmarkHtml}
-            <span class="app-path">v${esc(info?.version ?? "")}, ${esc(info?.license ?? "")}</span>
+            <span class="app-path">v${esc(info?.version ?? "")} - ${esc(info?.license ?? "")}</span>
             <span class="app-grow"></span>
             ${[["source", "Source code"], ["add_device", "Add a device"], ["report_bug", "Report a bug"]].map(([id, label]) => `<button type="button" class="app-link" data-action="link" data-value="${id}" data-focus="link-${id}">${label}</button>`).join("")}
           </div>
