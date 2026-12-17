@@ -2,6 +2,7 @@ import { api, reportError } from "./api.js";
 import { loadLayouts, selectLayout } from "./components/deck.js";
 import { confirmDialog, openDialog } from "./components/dialog.js";
 import { openProfileMenu, profilePickerHtml } from "./components/profile-picker.js";
+import { wordmarkHtml } from "./components/wordmark.js";
 import { icon } from "./icons.js";
 import {
   activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, followBrightnessKeys, isKeyboard,
@@ -54,7 +55,7 @@ function renderSidebar() {
   const version = state.get("appInfo")?.version;
   setHtml(document.getElementById("sidebar"), `
     <div class="rk-sidebar-head">
-      <span class="rk-wordmark">razer<b>·</b>kit</span>
+      ${wordmarkHtml}
       <span class="rk-version">${version ? `v${esc(version)}` : ""}</span>
     </div>
     <div class="app-devices">

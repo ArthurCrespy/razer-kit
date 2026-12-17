@@ -47,9 +47,6 @@ b { font-weight: 600; }
 
 /* Keyboard */
 .app-hero { align-items: center; padding: var(--space-48) var(--space-24) 56px; }
-.app-deck-fit { width: 100%; max-width: 860px; container-type: inline-size; }
-.app-deck { --px: calc(100cqw / 860); --size-key: calc(50 * var(--px)); --space-6: calc(6 * var(--px)); --space-14: calc(14 * var(--px)); --radius-key: calc(9 * var(--px)); --radius-2xl: calc(16 * var(--px)); }
-.app-deck .rk-key { padding: calc(7 * var(--px)) calc(8 * var(--px)); box-shadow: inset 0 calc(-7 * var(--px)) 0 var(--led); font-size: max(9px, 12 * var(--px)); }
 .app-deck button.rk-key { display: flex; align-items: flex-start; cursor: pointer; touch-action: none; }
 .app-deck button.rk-key:disabled { cursor: not-allowed; }
 .app-deck .rk-key:focus-visible { outline-color: var(--led-mint); }
@@ -70,8 +67,6 @@ b { font-weight: 600; }
 /* Lighting */
 .app-settings-columns { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(64px, auto); gap: 18px var(--space-40); }
 .app-settings-column { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; min-width: 0; }
-.rk-swatch:disabled { opacity: 0.45; cursor: not-allowed; }
-.app-swatch-custom { background: conic-gradient(var(--led-coral), var(--led-amber), var(--led-mint), var(--led-blue), var(--led-violet), var(--led-coral)) border-box; }
 .rk-slider input:disabled { opacity: 0.45; }
 .cp { display: flex; flex-direction: column; gap: var(--space-12); }
 .cp-sv { --cp-hue: red; position: relative; height: 150px; border-radius: var(--radius-lg); background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--cp-hue)); cursor: crosshair; touch-action: none; }
@@ -147,7 +142,7 @@ b { font-weight: 600; }
 .app-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 .rk-dialog strong { color: var(--ink); }
 .app-checkbox { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
-.app-popover { position: fixed; z-index: 10; width: 260px; }
+.app-popover { position: fixed; z-index: 10; box-sizing: border-box; width: 260px; display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-2xl); box-shadow: var(--shadow-popover); }
 .app-popover-menu { padding: 0; }
 .app-menu { display: flex; flex-direction: column; gap: var(--space-2); max-height: 60vh; padding: var(--space-6); overflow-y: auto; overflow-wrap: anywhere; }
 .app-menu .rk-list-row:disabled { opacity: 0.45; cursor: not-allowed; }

@@ -2,6 +2,7 @@ import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
 import { batteryText, connectionHtml, groupHtml, segmentedRowHtml } from "../components/rows.js";
+import { wordmarkHtml } from "../components/wordmark.js";
 import { deviceName } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
@@ -152,7 +153,7 @@ export function mountSettings(root) {
         `)}
         <section class="rk-rows app-rows">
           <div class="rk-row app-about">
-            <span class="rk-wordmark">razer<b>·</b>kit</span>
+            ${wordmarkHtml}
             <span class="app-path">v${esc(info?.version ?? "")}, ${esc(info?.license ?? "")}</span>
             <span class="app-grow"></span>
             ${[["source", "Source code"], ["add_device", "Add a device"], ["report_bug", "Report a bug"]].map(([id, label]) => `<button type="button" class="app-link" data-action="link" data-value="${id}" data-focus="link-${id}">${label}</button>`).join("")}

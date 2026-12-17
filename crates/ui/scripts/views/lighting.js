@@ -100,7 +100,7 @@ export function mountLighting(root) {
         </span>
         <div class="rk-swatches">
           ${SWATCHES.map(({ name, rgb }) => `<button type="button" class="rk-swatch" data-action="swatch" data-value="${name}" data-focus="swatch-${name}" aria-label="${name}" style="background: rgb(${rgb.join(" ")})" ${pressed(name === selected)}${disabled}></button>`).join("")}
-          <button type="button" class="rk-swatch app-swatch-custom" data-action="hex" data-focus="hex" aria-haspopup="dialog" aria-label="Custom color" ${pressed(selected === null)}${disabled}></button>
+          <button type="button" class="rk-swatch rk-swatch-custom" data-action="hex" data-focus="hex" aria-haspopup="dialog" aria-label="Custom color" ${pressed(selected === null)}${disabled}></button>
         </div>
       </div>
     `;

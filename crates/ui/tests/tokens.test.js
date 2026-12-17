@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { tokensToCss } from "../tools/generate-tokens.mjs";
@@ -21,6 +21,16 @@ test("text on danger-fill has a 4.5:1 contrast in both themes", () => {
     const ratio = (value("on-danger-fill", theme) + 0.05) / (value("danger-fill", theme) + 0.05);
     assert.ok(ratio >= 4.5, `${theme}: ${ratio.toFixed(2)}:1`);
   }
+});
+
+test("every design system class used by the app is styled", () => {
+  const scripts = readdirSync(new URL("../scripts", import.meta.url), { recursive: true })
+    .filter((path) => path.endsWith(".js"))
+    .map((path) => read(`../scripts/${path}`));
+  const used = new Set(scripts.join("").match(/\brk-[a-z]+(?:-[a-z]+)*\b/g));
+  const styled = new Set(read("../styles/rk.css").match(/\brk-[a-z]+(?:-[a-z]+)*\b/g));
+  assert.ok(used.size > 0);
+  assert.deepEqual([...used].filter((name) => !styled.has(name)), []);
 });
 
 test("every custom property used by the stylesheets is defined", () => {
