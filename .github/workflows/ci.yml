@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master, develop]
+    tags: ["v*"]
   pull_request:
     branches: [master, develop]
   workflow_dispatch:
@@ -19,6 +20,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check that the tag matches the version of the app
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $VERSION of src-tauri/tauri.conf.json"
+            exit 1
+          fi
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -148,6 +158,12 @@ jobs:
       SIGNED: ${{ github.event_name != 'pull_request' && secrets.APPLE_CERTIFICATE != '' }}
 
     steps:
+      - name: Refuse to release an unsigned app
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNED != 'true'
+        run: |
+          echo "::error::The APPLE_* secrets are required to release, see scripts/build-macos.sh"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -218,3 +234,27 @@ jobs:
           path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Draft release
+    runs-on: ubuntu-latest
+    needs: [build-linux, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: razer-kit-*
+          path: bundles
+          merge-multiple: true
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" bundles/* \
+            --draft --verify-tag --generate-notes --title "razer-kit $GITHUB_REF_NAME"
