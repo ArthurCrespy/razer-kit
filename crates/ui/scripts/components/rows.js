@@ -20,12 +20,16 @@ export const segmentedRowHtml = (action, label, options, selected) => `
   </div>
 `;
 
-export const connectionHtml = (pid, lastSeen) => connectedDevice(pid)
-  ? '<span class="rk-status rk-status-success"><span class="rk-dot" aria-hidden="true"></span>Connected</span>'
-  : `<span class="app-muted">Last seen ${esc(relativeTime(lastSeen))}</span>`;
+const BADGE_CLASSES = { success: "rk-badge-success", warning: "app-badge-warning", neutral: "app-badge-neutral" };
 
-export const statusHtml = (ok, yes, no) =>
-  `<span class="rk-status ${ok ? "rk-status-success" : "rk-status-warning"}"><span class="rk-dot ${ok ? "" : "rk-dot-warning"}" aria-hidden="true"></span>${ok ? yes : no}</span>`;
+export const badgeHtml = (kind, text) =>
+  `<span class="rk-badge ${BADGE_CLASSES[kind]}"><span class="rk-dot" aria-hidden="true"></span>${esc(text)}</span>`;
+
+export const connectionHtml = (pid, lastSeen) => connectedDevice(pid)
+  ? badgeHtml("success", "Connected")
+  : badgeHtml("neutral", `Last seen ${relativeTime(lastSeen)}`);
+
+export const statusHtml = (ok, yes, no) => badgeHtml(ok ? "success" : "warning", ok ? yes : no);
 
 // The name macOS gives to the Accessibility permission
 export const MACOS_PERMISSION = "System & App Protection Override";

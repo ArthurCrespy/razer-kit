@@ -31,6 +31,12 @@ b { font-weight: 600; }
 .app-link { padding: var(--space-6) 0; border: 0; background: transparent; color: var(--ink); font: 500 13px/18px var(--font-sans); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .app-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10); color: var(--ink-secondary); }
 .app-inline b, .app-inline .rk-card-title, .rk-row-label.app-inline { color: var(--ink); }
+.rk-badge { white-space: nowrap; }
+.app-badge-warning { background: color-mix(in srgb, var(--warning) 25%, var(--surface)); color: var(--warning-text); }
+.app-badge-neutral { background: var(--surface-track); color: var(--ink-secondary); }
+.app-badge-warning .rk-dot, .app-badge-neutral .rk-dot { width: 6px; height: 6px; }
+.app-badge-warning .rk-dot { background: var(--warning); }
+.app-badge-neutral .rk-dot { background: color-mix(in srgb, var(--ink-muted) 40%, transparent); }
 
 /* Cards */
 .app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-16); }

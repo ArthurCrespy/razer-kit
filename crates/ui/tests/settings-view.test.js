@@ -27,6 +27,20 @@ test("only an unplugged device can be deleted", () => {
   assert.match(html, /aria-label="Delete Keys 2">/);
 });
 
+test("statuses are badges whose colour follows the state", () => {
+  state.set("knownDeviceStates", [1, 2].map((pid) => ({ pid, name: `Keys ${pid}`, last_seen: "" })));
+  state.set("connectedDevices", [{ product_id: 1, name: "Keys 1" }]);
+  state.set("appInfo", { os: "macos" });
+  const badge = (kind, text) => new RegExp(`class="rk-badge ${kind}"><span[^>]*></span>${text}`);
+  state.set("accessibilityGranted", false);
+  const html = open();
+  assert.match(html, badge("rk-badge-success", "Connected"));
+  assert.match(html, badge("app-badge-neutral", "Last seen "));
+  assert.match(html, badge("app-badge-warning", "Not granted"));
+  state.set("accessibilityGranted", true);
+  assert.match(open(), badge("rk-badge-success", "Granted"));
+});
+
 test("the macOS permission has the name shown in System Settings", () => {
   state.set("appInfo", { os: "macos" });
   state.set("accessibilityGranted", false);
