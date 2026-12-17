@@ -88,6 +88,7 @@ impl KeyEngine {
     }
 
     /// Forget a key whose release was never seen, such as one released in a password field
+    #[cfg(target_os = "macos")]
     pub fn forget(&mut self, key: &KeyCode) {
         self.held.remove(key);
     }
@@ -96,6 +97,7 @@ impl KeyEngine {
         self.bindings.hypershift_keys.contains(key)
     }
 
+    #[cfg(target_os = "macos")]
     pub fn is_bound(&self, key: &KeyCode) -> bool {
         self.is_layer_key(key)
             || self.bindings.standard.contains_key(key)
@@ -103,6 +105,7 @@ impl KeyEngine {
     }
 
     /// Held keys the system does not know about
+    #[cfg(target_os = "macos")]
     pub fn swallowed(&self) -> impl Iterator<Item = &KeyCode> {
         self.held
             .iter()
@@ -111,6 +114,7 @@ impl KeyEngine {
     }
 
     /// Keys the system sees as held in place of the swallowed ones
+    #[cfg(any(target_os = "macos", test))]
     pub fn emitted(&self) -> impl Iterator<Item = &KeyCode> {
         self.held.values().flat_map(|held| match held {
             Held::Keys(keys) => keys.as_slice(),
