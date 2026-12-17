@@ -20,7 +20,7 @@ export const segmentedRowHtml = (action, label, options, selected) => `
   </div>
 `;
 
-const BADGE_CLASSES = { success: "rk-badge-success", warning: "app-badge-warning", neutral: "app-badge-neutral" };
+const BADGE_CLASSES = { success: "rk-badge-success", warning: "rk-badge-warning", neutral: "rk-badge-neutral" };
 
 export const badgeHtml = (kind, text) =>
   `<span class="rk-badge ${BADGE_CLASSES[kind]}"><span class="rk-dot" aria-hidden="true"></span>${esc(text)}</span>`;
@@ -46,7 +46,7 @@ export const macosPermissionHtml = () => `
 
 // `facts` are `[label, value]` pairs
 export const factsHtml = (facts) => `
-  <span class="app-facts">
+  <span class="rk-facts">
     ${facts.map(([label, value]) => `<span>${label} ${value === "" ? "none" : `<b>${esc(value)}</b>`}</span>`).join("")}
   </span>
 `;

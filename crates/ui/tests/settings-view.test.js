@@ -35,8 +35,8 @@ test("statuses are badges whose colour follows the state", () => {
   state.set("accessibilityGranted", false);
   const html = open();
   assert.match(html, badge("rk-badge-success", "Connected"));
-  assert.match(html, badge("app-badge-neutral", "Last seen "));
-  assert.match(html, badge("app-badge-warning", "Not granted"));
+  assert.match(html, badge("rk-badge-neutral", "Last seen "));
+  assert.match(html, badge("rk-badge-warning", "Not granted"));
   state.set("accessibilityGranted", true);
   assert.match(open(), badge("rk-badge-success", "Granted"));
 });

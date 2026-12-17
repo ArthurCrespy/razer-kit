@@ -10,7 +10,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1
 .rk-btn svg { width: 14px; height: 14px; flex: none; }
 .rk-btn-primary { border-color: transparent; background: var(--ink); color: var(--on-ink); font-weight: 500; padding: 0 var(--space-16); }
 .rk-btn-ghost { border-color: transparent; background: transparent; color: var(--ink-secondary); }
-.rk-btn-danger { border-color: transparent; background: transparent; color: var(--danger); font-weight: 500; }
 .rk-btn-danger-outline { border-color: var(--danger-border); color: var(--danger); }
 .rk-btn-record { font-weight: 600; }
 .rk-btn-record .rk-rec-dot { width: 10px; height: 10px; border-radius: var(--radius-full); background: var(--danger-fill); }
@@ -62,12 +61,13 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1
 .rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--brand); flex: none; }
 .rk-dot-warning { background: var(--warning); }
 .rk-dot-danger { background: var(--danger-fill); }
-.rk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-full); font: 600 11px/14px var(--font-sans); }
+.rk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-full); font: 600 11px/14px var(--font-sans); white-space: nowrap; }
+.rk-badge .rk-dot { width: 6px; height: 6px; }
 .rk-badge-success { background: var(--success-bg); color: var(--success-text); }
-.rk-badge-success .rk-dot { width: 6px; height: 6px; }
-.rk-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.rk-status-success { color: var(--success-text); }
-.rk-status-warning { color: var(--warning-text); }
+.rk-badge-warning { background: color-mix(in srgb, var(--warning) 25%, var(--surface)); color: var(--warning-text); }
+.rk-badge-warning .rk-dot { background: var(--warning); }
+.rk-badge-neutral { background: var(--surface-track); color: var(--ink-secondary); }
+.rk-badge-neutral .rk-dot { background: color-mix(in srgb, var(--ink-muted) 40%, transparent); }
 .rk-tag { display: inline-flex; padding: 2px 7px; border-radius: var(--radius-sm); background: var(--surface-track); color: var(--ink-secondary); font: 600 11px/14px var(--font-sans); }
 
 /* Segmented control */
@@ -157,6 +157,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1
 .rk-profile[aria-pressed="true"] { border: 1.5px solid var(--ink); box-shadow: var(--shadow-pop); }
 .rk-ledstrip { display: flex; gap: 3px; padding: var(--space-8); border-radius: var(--radius-lg); background: var(--deck); }
 .rk-ledstrip span { flex: 1; height: 10px; border-radius: 2px; }
+.rk-facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-14); color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.rk-facts b { color: var(--ink); font-weight: 500; }
 
 /* Empty state */
 .rk-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-20); padding: var(--space-40) var(--space-24); text-align: center; }
