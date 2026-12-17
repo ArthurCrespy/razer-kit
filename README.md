@@ -69,6 +69,8 @@ npm run tauri
 
 Run the tests with `cargo test --all` and `npm test`. The UI tokens live in `crates/ui/design/tokens.json`: run `npm run tokens` after changing them. After a change of the Rust dependencies, update their licenses with `npm run licenses`, which needs [cargo-about](https://github.com/EmbarkStudios/cargo-about).
 
+The website lives in `site/` and shares the styles of the app: run it with `npm run site`. A push on `master` deploys it to GitHub Pages.
+
 ## Credits & Acknowledgments
 
 This project would not exist without the remarkable work of Open-Source community:
