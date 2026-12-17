@@ -51,7 +51,7 @@ The bundles are published on [GitHub Releases](https://github.com/ArthurCrespy/r
 
 ### macOS
 
-Download the `.dmg` and drag the app into Applications. The `.dmg` of a release is signed and notarized. The one you build yourself is not, unless you have a Developer ID certificate: see `scripts/build-macos.sh`.
+Requires macOS 13 or later. Download the `.dmg` and drag the app into Applications. The `.dmg` of a release is signed and notarized. The one you build yourself is not, unless you have a Developer ID certificate: see `scripts/build-macos.sh`.
 
 ### Linux
 
