@@ -67,7 +67,7 @@ npm install
 npm run tauri
 ```
 
-Run the tests with `cargo test --all` and `npm test`. The UI tokens live in `crates/ui/design/tokens.json`: run `npm run tokens` after changing them.
+Run the tests with `cargo test --all` and `npm test`. The UI tokens live in `crates/ui/design/tokens.json`: run `npm run tokens` after changing them. After a change of the Rust dependencies, update their licenses with `npm run licenses`, which needs [cargo-about](https://github.com/EmbarkStudios/cargo-about).
 
 ## Credits & Acknowledgments
 
@@ -82,7 +82,7 @@ Copyright (C) 2026 Arthur Crespy
 
 razer-kit is free software, under the GNU General Public License version 3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
 
-The app bundles the Inter and JetBrains Mono fonts, under the SIL Open Font License 1.1. See [resources/licenses](resources/licenses).
+The app bundles the Inter and JetBrains Mono fonts, under the SIL Open Font License 1.1, and Rust crates under their own licenses. See [resources/licenses](resources/licenses).
 
 ## Disclaimer
 

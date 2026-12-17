@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri dev",
     "tokens": "node crates/ui/tools/generate-tokens.mjs",
+    "licenses": "cargo about generate --workspace --locked --fail -o resources/licenses/rust-crates.txt about.hbs",
     "test": "node --test crates/ui/tests/*.test.js"
   },
   "dependencies": {
