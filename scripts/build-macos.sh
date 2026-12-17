@@ -48,13 +48,13 @@ if ! command -v rustup &>/dev/null; then
 fi
 
 if ! command -v node &>/dev/null; then
-    error "Node.js not found. Install from https://nodejs.org (v18+)"
+    error "Node.js not found. Install from https://nodejs.org (v22.12+)"
     exit 1
 fi
 
 NODE_MAJOR=$(node --version | sed 's/v\([0-9]*\).*/\1/')
-if [ "$NODE_MAJOR" -lt 18 ]; then
-    error "Node.js v18+ required (found $(node --version))"
+if [ "$NODE_MAJOR" -lt 22 ]; then
+    error "Node.js v22.12+ required (found $(node --version))"
     exit 1
 fi
 

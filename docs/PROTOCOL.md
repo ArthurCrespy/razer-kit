@@ -189,7 +189,8 @@ legacy Standard API which razer-kit does not implement.
 
 The transaction ID is set once in `RazerPacket::new()` and never changes during
 normal operation. If a device is found that requires a different value, it will
-need to be added to the device database and applied before serialisation.
+need to be applied before serialisation: the `transaction_id` of `devices.json` is not
+used yet. In OpenRazer, some recent keyboards use `0x9F`.
 
 ---
 
@@ -201,10 +202,12 @@ command targets. The following constants are defined in
 
 | Constant        | Value  | Description                                         |
 |-----------------|--------|-----------------------------------------------------|
-| `BACKLIGHT_LED` | `0x01` | Main keyboard backlight                             |
-| `LOGO_LED`      | `0x01` | Razer logo LED on mice (same value as BACKLIGHT)    |
-| `SCROLL_LED`    | `0x04` | Scroll wheel LED on mice                            |
-| `SIDE_LED`      | `0x08` | Side strip LEDs (Naga side buttons, underglow)      |
+| `SCROLL_LED`    | `0x01` | Scroll wheel LED on mice                            |
+| `LOGO_LED`      | `0x04` | Razer logo LED on mice                              |
+| `BACKLIGHT_LED` | `0x05` | Main keyboard backlight                             |
+
+The side strips of some mice have their own zones in OpenRazer (`0x10` on the right,
+`0x11` on the left), which razer-kit does not implement.
 
 The `arguments[0]` byte is the **storage target**:
 
@@ -298,9 +301,11 @@ Driver mode is required by some devices before custom frame commands will be acc
 | `0x02` | 500 Hz  |                                |
 | `0x04` | 250 Hz  |                                |
 | `0x08` | 125 Hz  |                                |
-| `0x10` | 2000 Hz | Extended — requires device support |
-| `0x20` | 4000 Hz | Extended — requires device support |
-| `0x40` | 8000 Hz | Extended — requires device support |
+
+The rates above 1000 Hz use another command, which razer-kit does not implement. In
+OpenRazer (`razer_chroma_misc_set_polling_rate2`), it has `command_id = 0x40` and
+`data_size = 0x02`, with the rate in `arguments[1]`: `0x01` = 8000 Hz, `0x02` = 4000 Hz,
+`0x04` = 2000 Hz, `0x08` = 1000 Hz, `0x10` = 500 Hz, `0x20` = 250 Hz, `0x40` = 125 Hz.
 
 #### Get Polling Rate
 
@@ -563,21 +568,27 @@ the protocol (razer-kit converts from 0-indexed internally).
 |----------------------|----------------------------------------------|
 | command_class        | `0x04`                                       |
 | command_id           | `0x06`                                       |
-| data_size            | `2 + (count × 7)`                            |
+| data_size            | `0x26`                                       |
 | arguments[0]         | `0x00` (variable_storage)                    |
 | arguments[1]         | active_stage (1-indexed)                     |
-| arguments[2 + i×7]   | stage number (1-indexed)                     |
-| arguments[3 + i×7]   | dpi_x high byte for stage i                  |
-| arguments[4 + i×7]   | dpi_x low byte for stage i                   |
-| arguments[5 + i×7]   | dpi_y high byte for stage i                  |
-| arguments[6 + i×7]   | dpi_y low byte for stage i                   |
-| arguments[7–8 + i×7] | `0x00` (padding)                             |
+| arguments[2]         | number of stages                             |
+| arguments[3 + i×7]   | stage number (0-indexed)                     |
+| arguments[4 + i×7]   | dpi_x high byte for stage i                  |
+| arguments[5 + i×7]   | dpi_x low byte for stage i                   |
+| arguments[6 + i×7]   | dpi_y high byte for stage i                  |
+| arguments[7 + i×7]   | dpi_y low byte for stage i                   |
+| arguments[8–9 + i×7] | `0x00` (padding)                             |
+
+The layout comes from OpenRazer, which sends `VARSTORE` in `arguments[0]`. razer-kit has
+not tested it on hardware.
 
 ---
 
 ### 7.4 Scroll Wheel (command_class = 0x02)
 
-These commands are specific to the Basilisk V3 Pro and Basilisk V3 Pro 35K.
+These commands are specific to mice with a smart wheel, such as the Basilisk V3 Pro.
+They come from OpenRazer, which sends `VARSTORE` in `arguments[0]`. razer-kit has not
+tested them on hardware.
 
 #### Set Scroll Mode
 
@@ -607,7 +618,7 @@ scroll speed.
 | Field          | Value                              |
 |----------------|------------------------------------|
 | command_class  | `0x02`                             |
-| command_id     | `0x18`                             |
+| command_id     | `0x17`                             |
 | data_size      | `0x02`                             |
 | arguments[0]   | `0x00`                             |
 | arguments[1]   | `0x00` = disabled, `0x01` = enabled |
@@ -735,26 +746,17 @@ Too long wastes time.
 Delays are stored in `crates/core/src/database/devices.json` as `wait_us: [min, max]`
 (microseconds). The `min` value is what razer-kit actually sleeps for.
 
-### Wired keyboards
+The only device of the database, the Huntsman Mini, uses `[600, 800]`. For the others,
+start from the delay of OpenRazer, given by the `*_WAIT_US` constants of its drivers:
 
-| Device                    | PIDs                    | wait_us (min, max) |
-|---------------------------|-------------------------|--------------------|
-| Huntsman Mini             | `0x0257`, `0x0269`      | 600 µs, 800 µs     |
-| Huntsman V3 Pro           | `0x02A6`                | 600 µs, 800 µs     |
-| Huntsman V3 Pro TKL       | `0x02A7`                | 600 µs, 800 µs     |
-| Huntsman V3 Pro Mini      | `0x02B0`                | 600 µs, 800 µs     |
-| Huntsman V3 Pro 8KHz      | `0x02CF`                | 600 µs, 800 µs     |
-| BlackWidow V4             | `0x0287`                | 600 µs, 800 µs     |
-| BlackWidow V4 Pro         | `0x028D`                | 600 µs, 800 µs     |
-
-### Mice (connection-dependent)
-
-| Device                  | Wired PIDs          | Wired delay  | Wireless PIDs       | Wireless delay |
-|-------------------------|---------------------|--------------|---------------------|----------------|
-| Viper V3 Pro            | `0x00C0`            | 600/800 µs   | `0x00C1`            | 900/1000 µs    |
-| Basilisk V3 Pro         | `0x00AA`            | 600/800 µs   | `0x00AB`            | 900/1000 µs    |
-| Basilisk V3 Pro 35K     | `0x00CC`            | 600/800 µs   | `0x00CD`            | 900/1000 µs    |
-| Naga V2 HyperSpeed      | n/a (receiver only) | —            | `0x00B4`            | 900/1000 µs    |
+| Devices                                                 | Delay in OpenRazer |
+|---------------------------------------------------------|--------------------|
+| Huntsman V3 Pro and BlackWidow V4 families, wired       | 600 µs             |
+| BlackWidow V3 Pro, wireless                             | 4,900 µs           |
+| Basilisk V3 Pro and V3 Pro 35K, wired and wireless      | 31,000 µs          |
+| Naga V2 HyperSpeed                                      | 31,000 µs          |
+| Viper V3 Pro, wired                                     | 31,000 µs          |
+| Viper V3 Pro, wireless                                  | 59,900 µs          |
 
 Wireless devices and USB receivers require longer delays because the HID command
 must be relayed over the 2.4 GHz wireless link before the device can process it.
@@ -763,15 +765,13 @@ must be relayed over the 2.4 GHz wireless link before the device can process it.
 
 ## 11. Known Quirks
 
-Quirks are stored as string tags in `devices.json` and checked at runtime via
-`DeviceDescriptor::has_quirk(name)`.
+Quirks are stored as string tags in `devices.json` and read with
+`DeviceDescriptor::has_quirk(name)`. No device of the database has one yet, and only
+`RequiresDriverMode` changes what razer-kit does: the other names are reserved.
 
 ### `RequiresDriverMode`
 
-**Affected devices**: Huntsman V3 Pro, Huntsman V3 Pro TKL, Huntsman V3 Pro Mini,
-Huntsman V3 Pro 8KHz, BlackWidow V4 Pro.
-
-These devices will not accept custom frame row packets until they have been placed
+For the devices that will not accept custom frame row packets until they have been placed
 in driver mode. razer-kit sends this command automatically during device
 initialisation:
 
@@ -783,52 +783,27 @@ This sets the device to mode `0x03` (driver mode) as opposed to the default
 `0x00` (normal/hardware mode). In normal mode the device runs its own internal
 lighting engine; in driver mode it defers to the host for all lighting.
 
-### `ExtendedPollingRate`
+### Reserved names
 
-**Affected devices**: Huntsman V3 Pro 8KHz, Viper V3 Pro, Basilisk V3 Pro 35K.
-
-These devices support polling rates beyond 1000 Hz (2000, 4000, 8000 Hz). The
-extended polling rate codes (`0x10`, `0x20`, `0x40`) are sent via the same
-`set_poll_rate` command. The device must be capable and the USB port must support
-the required bandwidth.
-
-### `WheelEffect`
-
-**Affected devices**: BlackWidow V4, BlackWidow V4 Pro.
-
-These keyboards have a media dial/wheel. The lighting for the wheel element is a
-separate LED zone not present on other keyboards. The `wheel` feature tag in
-`devices.json` indicates this zone is available.
-
-### `ReceiverProxy`
-
-**Affected devices**: Naga V2 HyperSpeed.
-
-This device is wireless-only and communicates exclusively through its USB receiver
-dongle. The host talks to the receiver (PID `0x00B4`) and the receiver relays
-commands to the mouse over the air. This is transparent at the HID level but
-contributes to higher latency, hence the `WirelessExtraDelay` quirk.
-
-### `WirelessExtraDelay`
-
-**Affected devices**: Naga V2 HyperSpeed.
-
-Due to the receiver proxy, an extra inter-packet delay is necessary. The `wait_us`
-for this device is `[900, 1000]` — the same as other wireless devices.
+| Quirk                 | Meant for                                                              |
+|-----------------------|------------------------------------------------------------------------|
+| `ExtendedPollingRate` | Polling rates above 1000 Hz, see [Set Polling Rate](#set-polling-rate) |
+| `WheelEffect`         | Keyboards whose wheel has its own lighting, such as the BlackWidow V4 Pro |
+| `ReceiverProxy`       | USB receivers that relay the commands, such as the Naga V2 HyperSpeed  |
+| `WirelessExtraDelay`  | Devices that need a longer delay in wireless mode                      |
 
 ### HID interface selection
 
-A Razer peripheral exposes multiple HID interfaces. The correct control interface
-must be identified:
+A Razer peripheral exposes multiple HID interfaces. The one that accepts the feature
+reports depends on the model. In OpenRazer:
 
-- **Keyboards**: interface 2 (the generic desktop / mouse usage page interface
-  is the one that accepts control feature reports, even on a keyboard).
-- **Mice**: interface 0 (the primary mouse interface also accepts feature reports).
+- **Keyboards**: interface 2 for the Huntsman Mini, 3 for the BlackWidow V4 and the
+  Huntsman V3 Pro, 1 for the older ones.
+- **Mice**: interface 0 for most of them, 3 for some such as the Basilisk V3.
 
-The reliable method is to filter by HID Usage Page `0x0001` (Generic Desktop) and
-Usage `0x0002` (Mouse). On Linux with `hidraw`, these fields are available. On
-macOS or with the libusb backend, `usage_page()` may return `0` — fall back to
-`interface_number == 2` for keyboards.
+razer-kit filters by HID Usage Page `0x0001` (Generic Desktop) and Usage `0x0002`
+(Mouse). When the backend does not give them (`usage_page()` returns `0`), it falls back
+to interface 2 for keyboards and 0 for mice, which does not suit the other models.
 
 ---
 
@@ -837,7 +812,7 @@ macOS or with the libusb backend, `usage_page()` may return `0` — fall back to
 To reverse-engineer a new command (e.g., a feature not yet implemented) or to
 verify what Synapse sends to a specific device, capture the raw USB traffic.
 
-### macOS — Wireshark + USBPcap
+### macOS
 
 macOS does not natively expose USB pcap. The recommended approach is to use a
 Linux VM or boot into Linux for capture.
@@ -891,7 +866,7 @@ layout from the capture:
 
 1. Add a constructor method to `impl RazerPacket` in
    `crates/core/src/protocol/command.rs`, following the existing pattern.
-2. Write unit tests in `tests/command_tests.rs` verifying the class, ID,
+2. Write unit tests in `crates/core/tests/protocol/command_tests.rs` verifying the class, ID,
    data_size, argument positions, and CRC validity.
 3. If the command requires a new response field, add an extraction method to
    `RazerResponse` in `crates/core/src/protocol/response.rs`.
