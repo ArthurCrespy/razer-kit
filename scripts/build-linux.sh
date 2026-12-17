@@ -99,7 +99,7 @@ npx tauri build
 info "Collecting artifacts..."
 mkdir -p "$DIST_DIR"
 
-BUNDLE_DIR="$REPO_ROOT/src-tauri/target/release/bundle"
+BUNDLE_DIR="$REPO_ROOT/target/release/bundle"
 
 DEB_PATH=$(find "$BUNDLE_DIR/deb" -name "*.deb" 2>/dev/null | head -n 1)
 APPIMAGE_PATH=$(find "$BUNDLE_DIR/appimage" -name "*.AppImage" 2>/dev/null | head -n 1)

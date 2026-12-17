@@ -83,7 +83,7 @@ npx tauri build --target universal-apple-darwin
 info "Collecting artifacts..."
 mkdir -p "$DIST_DIR"
 
-BUNDLE_DIR="$REPO_ROOT/src-tauri/target/universal-apple-darwin/release/bundle"
+BUNDLE_DIR="$REPO_ROOT/target/universal-apple-darwin/release/bundle"
 
 DMG_PATH=$(find "$BUNDLE_DIR/dmg" -name "*.dmg" 2>/dev/null | head -n 1)
 if [ -z "$DMG_PATH" ]; then
