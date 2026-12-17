@@ -10,7 +10,9 @@
     "tauri": "tauri dev",
     "tokens": "node crates/ui/tools/generate-tokens.mjs",
     "licenses": "cargo about generate --workspace --locked --fail -o resources/licenses/rust-crates.txt about.hbs",
-    "test": "node --test crates/ui/tests/*.test.js"
+    "site": "vite site",
+    "site:build": "vite build site",
+    "test": "node --test crates/ui/tests/*.test.js site/tests/*.test.js"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

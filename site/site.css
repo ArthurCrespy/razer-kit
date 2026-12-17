@@ -1,0 +1,75 @@
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-700.css";
+@import "../crates/ui/styles/tokens.css";
+@import "../crates/ui/styles/rk.css";
+
+@property --turn { syntax: "<number>"; inherits: true; initial-value: 0; }
+@keyframes wave { from { --turn: 0; } to { --turn: -360; } }
+
+a:focus-visible { outline: 3px solid var(--led-mint); outline-offset: 3px; }
+
+.site { box-sizing: border-box; min-height: 100vh; padding: 0 clamp(12px, 3vw, 24px); overflow-x: clip; }
+main { max-width: 1080px; margin: 0 auto; }
+
+.hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px 64px; padding: clamp(40px, 5.6vw, 72px) 0 60px; }
+.hero .rk-wordmark-key { font-size: clamp(60px, 20vw, 132px); }
+.hero h1 { flex: 1 1 300px; max-width: 460px; margin: 0; font-size: 27px; line-height: 1.22; letter-spacing: -0.022em; font-weight: 600; text-wrap: balance; }
+
+.board { position: relative; }
+.deck { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 34px; background: var(--deck); box-shadow: 0 50px 110px -45px oklch(0.84 0.1 calc(var(--turn) + 150) / 0.75); animation: wave 9s linear infinite; }
+.row { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 10px; }
+
+.cap { --led: oklch(0.84 0.1 calc(var(--turn) + var(--hue))); box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; min-height: 176px; padding: 20px 24px 44px; border-radius: 22px; background: var(--keycap); color: var(--ink); box-shadow: inset 0 -20px 0 var(--led); }
+.cap h2 { margin: 0; font-size: 27px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 600; }
+.cap p { margin: auto 0 0; padding-top: 24px; font-size: 16px; line-height: 1.45; color: var(--ink-secondary); text-wrap: balance; }
+.wide-5 { grid-column: span 5; }
+.wide-6 { grid-column: span 6; }
+.wide-8 { grid-column: span 8; }
+.wide-10 { grid-column: span 10; }
+.wide-14 { grid-column: span 14; }
+
+a.cap { --led: var(--led-mint); text-decoration: none; transition: transform 90ms ease; }
+a.cap:hover { transform: translateY(3px); }
+a.cap:active { transform: translateY(6px); }
+.cap svg { display: block; width: 26px; height: 26px; margin-bottom: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.name { font-size: 19px; line-height: 1.1; letter-spacing: -0.015em; font-weight: 600; }
+.name-lg { font-size: clamp(30px, 4.4vw, 48px); letter-spacing: -0.045em; }
+.hint { margin-top: 8px; font-size: 16px; line-height: 1.45; color: var(--ink-secondary); }
+
+.deck .rk-sticker { position: absolute; z-index: 2; top: -27px; right: -71px; width: max-content; padding: 11px 16px; font-size: 16px; transform: rotate(16deg); }
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; max-width: 1080px; margin: 0 auto; padding: 72px 0 48px; font-size: 15px; line-height: 1.55; color: var(--ink-muted); }
+footer p { max-width: 64ch; margin: 0; }
+footer a { color: inherit; text-underline-offset: 3px; }
+
+@media (max-width: 1240px) {
+  .deck .rk-sticker { right: -8px; }
+}
+
+@media (max-width: 1080px) {
+  .cap { padding-inline: 16px; }
+  .name:not(.name-lg) { font-size: 17px; }
+}
+
+@media (max-width: 860px) {
+  .hero { justify-content: center; padding-bottom: 88px; }
+  .hero h1 { flex-basis: 100%; max-width: none; text-align: center; }
+  .deck { gap: 8px; padding: 10px; border-radius: 28px; }
+  .row { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+  .cap { min-height: 148px; padding: 16px 16px 36px; border-radius: 18px; }
+  .cap h2 { font-size: 23px; }
+  .cap p { padding-top: 14px; font-size: 15px; }
+  .full { grid-column: span 12; }
+  .long { grid-column: span 7; }
+  .short { grid-column: span 5; }
+  .first { order: -1; }
+  .last { order: 1; }
+  .deck .rk-sticker { top: auto; right: auto; bottom: calc(100% + 18px); left: 50%; padding: 9px 13px; font-size: 15px; transform: translateX(-50%); }
+  .rk-sticker br { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck { animation: none; }
+  a.cap { transition: none; }
+}
