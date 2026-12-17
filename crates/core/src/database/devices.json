@@ -20,6 +20,7 @@
         "macro_keys": false,
         "key_remapping": true
       },
+      "firmware_keys": ["Function"],
       "wait_us": [600, 800],
       "quirks": []
     }

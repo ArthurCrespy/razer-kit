@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::features::mapping::KeyCode;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DeviceType {
@@ -77,6 +79,9 @@ pub struct DeviceDescriptor {
     pub led_zones: Vec<String>,
     #[serde(default)]
     pub features: serde_json::Value,
+    /// Keys the firmware handles alone: the system never sees them, so they can be neither remapped nor held
+    #[serde(default)]
+    pub firmware_keys: Vec<KeyCode>,
     pub wait_us: WaitUs,
     #[serde(default)]
     pub quirks: Vec<String>,

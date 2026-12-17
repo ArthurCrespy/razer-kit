@@ -8,6 +8,8 @@ use uuid::Uuid;
 use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
 use razer_kit_core::features::lighting::{led_zones, LightingEffect, LightingEngine};
+use razer_kit_core::features::macros::Macro;
+use razer_kit_core::features::mapping::{KeyCode, KeyMapping};
 use razer_kit_core::hid::packet_log::{Channel, HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::links::Link;
@@ -129,12 +131,13 @@ pub struct DeviceStateDto {
     pub last_dpi: Option<(u16, u16)>,
     pub last_poll_rate: Option<u8>,
     pub keyboard_layout: KeyboardLayout,
+    pub firmware_keys: Vec<KeyCode>,
     pub connected: bool,
     pub last_seen: String,
 }
 
-impl From<&DeviceState> for DeviceStateDto {
-    fn from(s: &DeviceState) -> Self {
+impl DeviceStateDto {
+    pub fn new(s: &DeviceState, database: &DeviceDatabase) -> Self {
         Self {
             pid: s.pid,
             name: s.name.clone(),
@@ -145,6 +148,10 @@ impl From<&DeviceState> for DeviceStateDto {
             last_dpi: s.last_dpi,
             last_poll_rate: s.last_poll_rate,
             keyboard_layout: s.keyboard_layout,
+            firmware_keys: database
+                .lookup(s.pid)
+                .map(|d| d.firmware_keys.clone())
+                .unwrap_or_default(),
             connected: s.connected,
             last_seen: s.last_seen.clone(),
         }
@@ -165,6 +172,8 @@ pub struct AppState {
     pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub key_remapper: Mutex<Option<razer_kit_core::features::mapping::KeyRemapper>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub remap_failure: Mutex<Option<(Profile, String)>>,
 }
 
 impl AppState {
@@ -209,6 +218,8 @@ impl AppState {
             macro_recorder: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             key_remapper: Mutex::new(None),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            remap_failure: Mutex::new(None),
         })
     }
 }
@@ -219,12 +230,13 @@ fn to_string_err<T>(r: Result<T, RazerError>) -> Result<T, String> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn stop_remapper(state: &AppState) {
+    *state.remap_failure.lock().unwrap() = None;
     if let Ok(mut slot) = state.key_remapper.lock() {
         drop(slot.take());
     }
 }
 
-/// All remappers share a single grab thread, so this only swaps the mapping table
+/// Swaps the bindings of the key tap. A failure is kept with its profile, for `get_remap_error` to report and retry
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
     stop_remapper(state);
@@ -244,14 +256,55 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
     }
 
     match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys) {
-        Ok(rem) => {
+        Ok(remapper) => {
             if let Ok(mut slot) = state.key_remapper.lock() {
-                *slot = Some(rem);
+                *slot = Some(remapper);
             }
             log::info!("restart_remapper: started for profile '{}'", profile.id);
         }
-        Err(e) => log::warn!("restart_remapper: KeyRemapper::start failed: {e}"),
+        Err(e) => {
+            log::warn!("restart_remapper: KeyRemapper::start failed: {e}");
+            *state.remap_failure.lock().unwrap() = Some((profile.clone(), e.to_string()));
+        }
     }
+}
+
+/// Why the mappings are not running, after another try: the user may have granted the access in the meantime
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command(async)]
+pub fn get_remap_error(state: State<'_, AppState>) -> Option<String> {
+    let failed = state.remap_failure.lock().unwrap().clone();
+    if let Some((profile, _)) = failed {
+        if razer_kit_core::features::mapping::accessibility_granted() {
+            restart_remapper(&state, &profile);
+        }
+    }
+    let failure = state.remap_failure.lock().unwrap();
+    failure.as_ref().map(|(_, error)| error.clone())
+}
+
+/// Run the unsaved mappings of a device in place of those of the active profile, which is left as it is
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command(async)]
+pub fn preview_remap(
+    state: State<'_, AppState>,
+    pid: u16,
+    key_mappings: Vec<KeyMapping>,
+    macros: Vec<Macro>,
+    hypershift_key: Option<KeyCode>,
+) -> Result<(), String> {
+    let active_id = state.settings.lock().unwrap().active_profile_id;
+    let mut profile = state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|p| Some(p.id) == active_id)
+        .cloned()
+        .ok_or("no active profile")?;
+    profile.set_remap(pid, key_mappings, macros, hypershift_key);
+    restart_remapper(&state, &profile);
+    Ok(())
 }
 
 /// Always returns `true` on Linux
@@ -291,7 +344,7 @@ fn device_name_for(state: &AppState, pid: u16) -> String {
 pub(crate) fn emit_device_state_changed(app: &AppHandle, state: &AppState, pid: u16) {
     let store = state.device_states.lock().unwrap();
     if let Some(ds) = store.get(pid) {
-        let dto = DeviceStateDto::from(ds);
+        let dto = DeviceStateDto::new(ds, &state.database);
         drop(store);
         if let Err(e) = app.emit("device-state-changed", dto) {
             log::warn!("emit device-state-changed failed: {e}");
@@ -1160,13 +1213,19 @@ pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> 
 #[tauri::command]
 pub fn get_device_state(state: State<'_, AppState>, pid: u16) -> Option<DeviceStateDto> {
     let store = state.device_states.lock().unwrap();
-    store.get(pid).map(DeviceStateDto::from)
+    store
+        .get(pid)
+        .map(|ds| DeviceStateDto::new(ds, &state.database))
 }
 
 #[tauri::command]
 pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> {
     let store = state.device_states.lock().unwrap();
-    store.devices.values().map(DeviceStateDto::from).collect()
+    store
+        .devices
+        .values()
+        .map(|ds| DeviceStateDto::new(ds, &state.database))
+        .collect()
 }
 
 #[tauri::command]

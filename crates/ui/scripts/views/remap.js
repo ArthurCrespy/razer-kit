@@ -1,21 +1,20 @@
 import { api, reportError } from "../api.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
+import { openMenu, pickerHtml } from "../components/menu.js";
 import {
-  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons,
+  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { icon } from "../icons.js";
-import { currentPid, currentProfile, draft, isKeyboard } from "../session.js";
+import { currentPid, currentProfile, draft, editRemap, isKeyboard, unreachableKeys } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
-import { captureKeys, keyLabel, toKeyCode } from "../utils/keys.js";
+import { captureKeys, holdKeys, keyLabel, toKeyCode } from "../utils/keys.js";
 import {
-  ACTION_TYPES, actionKind, actionSummary, buildAction, findMapping, layerMappings, readAction, setMapping,
+  ACTION_TYPES, actionKind, actionSummary, buildAction, findMapping, holdKeyPatch, layerMappings, readAction, setMapping,
 } from "../utils/mappings.js";
 
-const HOLD_KEYS = ["ControlRight", "AltGr", "ShiftRight", "MetaRight", "CapsLock", "Function"];
-
-// Key and layer to open next, set by the "Assigned to" link of a macro
-let target = { layer: "standard", source: "CapsLock" };
+// No key is selected when the page opens, unless the "Assigned to" link of a macro asked for one
+let target = { layer: "standard", source: null };
 
 export function openMapping(layer, source) {
   target = { layer, source };
@@ -25,6 +24,7 @@ export function mountRemap(root) {
   let edit = null;
   let cancelCapture = null;
   let captured = null;
+  let typing = false;
 
   const mappings = () => draft.get().key_mappings;
   const macros = () => draft.get().macros;
@@ -47,126 +47,109 @@ export function mountRemap(root) {
   function describeKey(key) {
     const source = toKeyCode(key.id);
     const name = keyName(key);
-    // Fn and Menu either never reach the system or have no key code to map
-    if (!source || source === "Function") return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
-    if (source === holdKey()) return { className: "rk-key-dim", disabled: true, aria: `${name}, Hypershift key` };
+    if (unreachableKeys(currentPid()).includes(source)) return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
+    if (source === holdKey()) return { className: "app-key-hold", disabled: true, aria: `${name}, Hypershift key` };
     const mapped = findMapping(mappings(), target.layer, source) != null;
-    const selected = source === target.source;
-    const dim = target.layer === "hypershift" && !mapped && !selected;
     return {
-      className: `${mapped ? "rk-key-mapped" : ""} ${dim ? "rk-key-dim" : ""}`,
-      pressed: selected,
+      className: mapped ? "rk-key-mapped" : "",
+      pressed: source === target.source,
       aria: `${name}${mapped ? ", remapped" : ""}`,
     };
   }
 
-  function holdKeyHtml() {
-    if (target.layer !== "hypershift") return "";
-    const current = holdKey();
-    const options = current && !HOLD_KEYS.includes(current) ? [current, ...HOLD_KEYS] : HOLD_KEYS;
+  function layerHtml() {
+    const hypershift = holdKey() ? `Hypershift (${keyLabel(holdKey())})` : "Hypershift";
     return `
-      <label class="app-inline">
-        Hold
-        <select class="rk-select app-select-sm" data-input="hold-key" data-focus="hold-key">
-          <option value="">Choose a key</option>
-          ${options.map((key) => `<option value="${esc(key)}"${key === current ? " selected" : ""}>${esc(keyLabel(key))}</option>`).join("")}
-        </select>
-      </label>
+      <div class="rk-segmented" role="group" aria-label="Layer">
+        ${[["standard", "Standard"], ["hypershift", hypershift]].map(([id, label]) => `<button type="button" class="rk-segment" data-action="layer" data-value="${id}" data-focus="layer-${id}" ${pressed(id === target.layer)}>${esc(label)}</button>`).join("")}
+      </div>
+      ${target.layer === "hypershift" ? `
+        <div class="app-inline">
+          Hold
+          ${pickerHtml({ action: "hold-key", label: "Hold", text: holdKey() ? keyLabel(holdKey()) : "Choose a key", className: "app-hold-picker" })}
+        </div>` : ""}
     `;
   }
 
-  function editorBodyHtml() {
+  function keysRowHtml(label, keys, prompt) {
     const capturing = cancelCapture != null;
+    const shown = (capturing ? captured : keys) ?? [];
+    const empty = capturing ? prompt : "None";
+    return `
+      <span>${label}</span>
+      <div class="rk-input app-action-field">
+        ${shown.length ? shown.map((key) => `<span class="rk-keychip app-chip-plain">${esc(keyLabel(key))}</span>`).join("") : `<span class="app-placeholder">${empty}</span>`}
+      </div>
+      <button type="button" class="rk-btn rk-btn-lg" data-action="record" data-focus="record">${capturing ? "Cancel" : "Record"}</button>
+    `;
+  }
+
+  function actionRowHtml() {
     switch (edit.type) {
       case "keystroke":
-        return `
-          <div class="app-inline">
-            <span>Sends</span>
-            <button type="button" class="app-record" data-action="record" data-focus="record">
-              ${capturing ? "Press a key" : `<b>${esc(edit.value ? keyLabel(edit.value) : "—")}</b><span>· press to record</span>`}
-            </button>
-          </div>`;
-      case "shortcut": {
-        const keys = capturing ? captured : edit.value;
-        return `
-          <div class="app-inline">
-            <span>Sends</span>
-            ${(keys ?? []).map((key) => `<span class="rk-keychip app-chip-plain">${esc(keyLabel(key))}</span>`).join("")}
-            <button type="button" class="rk-btn rk-btn-sm" data-action="record" data-focus="record">${capturing ? "Press the shortcut" : "Record"}</button>
-          </div>`;
-      }
+        return keysRowHtml("Key", edit.value && [edit.value], "Press a key");
+      case "shortcut":
+        return keysRowHtml("Shortcut", edit.value, "Press the shortcut");
       case "run_macro":
-        return macros().length ? `
-          <label class="app-inline">
-            Macro
-            <select class="rk-select app-grow" data-input="macro" data-focus="macro">
-              <option value="">Choose a macro</option>
-              ${macros().map((m) => `<option value="${esc(m.id)}"${m.id === edit.value ? " selected" : ""}>${esc(m.name)}</option>`).join("")}
-            </select>
-          </label>` : `
-          <div class="app-inline">
-            <span>No macro yet.</span>
-            <button type="button" class="rk-btn rk-btn-sm" data-action="open-macros">Open Macros</button>
-          </div>`;
+        return `
+          <span>Macro</span>
+          ${macros().length
+            ? pickerHtml({ action: "macro", label: "Macro", text: macros().find((m) => m.id === edit.value)?.name ?? "None", className: "rk-btn-lg app-action-field" })
+            : '<div class="rk-input app-action-field"><span class="app-placeholder">None</span></div>'}
+          <button type="button" class="rk-btn rk-btn-lg" data-action="open-macros">Edit</button>`;
       case "launch_app":
         return `
-          <label class="rk-field">
-            Application
-            <span class="app-inline">
-              <input class="rk-input rk-input-mono app-grow" value="${esc(edit.value ?? "")}" data-input="app" data-focus="app" spellcheck="false">
-              <button type="button" class="rk-btn rk-btn-lg" data-action="browse" data-focus="browse">Browse</button>
-            </span>
-          </label>`;
-      case "disable":
-        return '<p class="app-note">This key does nothing on this layer.</p>';
+          <span>App</span>
+          <input class="rk-input app-action-field" value="${esc(edit.value ?? "")}" placeholder="None" aria-label="App" data-input="app" data-focus="app" spellcheck="false">
+          <button type="button" class="rk-btn rk-btn-lg" data-action="browse" data-focus="browse">Browse</button>`;
       default:
-        return `<p class="app-note">${target.layer === "standard" ? "Factory behaviour." : "Same as the Standard layer."} Pick an action above to change it.</p>`;
+        return "";
     }
   }
 
-  const canApply = () => {
-    const action = edit.type === "default" ? null : buildAction(edit);
-    if (edit.type !== "default" && !action) return false;
-    return JSON.stringify(action) !== JSON.stringify(currentMapping()?.action ?? null);
-  };
-
   function editorHtml() {
+    const settings = actionRowHtml();
     return `
-      <div class="app-inline">
-        <h2 class="rk-card-title">Key</h2>
-        <span class="rk-keychip">${esc(keyLabel(target.source))}</span>
-        <span>on ${layerName()}</span>
-      </div>
-      <div class="rk-tiles app-tiles-3" role="group" aria-label="Action">
-        ${ACTION_TYPES.map((t) => `<button type="button" class="rk-tile rk-tile-compact" data-action="type" data-value="${t.id}" data-focus="type-${t.id}" ${pressed(t.id === edit.type)}>${t.label}</button>`).join("")}
-      </div>
-      ${editorBodyHtml()}
-      <div class="app-card-foot">
-        <button type="button" class="rk-btn rk-btn-danger" data-action="remove"${currentMapping() ? "" : " disabled"}>Remove mapping</button>
-        <button type="button" class="rk-btn" data-action="apply" data-focus="apply"${canApply() ? "" : " disabled"}>Apply</button>
-      </div>
+      <section class="rk-card app-card-tight" aria-label="Action">
+        <div class="app-inline app-editor-head">
+          ${target.source ? `
+            <h2 class="rk-card-title">Key</h2>
+            <span class="rk-keychip">${esc(keyLabel(target.source))}</span>
+            <span>on ${layerName()}</span>` : '<h2 class="rk-card-title">Select a key</h2>'}
+        </div>
+        <div class="rk-tiles" role="group" aria-label="Action">
+          ${ACTION_TYPES.map((t) => `<button type="button" class="rk-tile" data-action="type" data-value="${t.id}" data-focus="type-${t.id}" ${pressed(target.source != null && t.id === edit.type)}${target.source ? "" : " disabled"}>${icon(t.id)}<span>${t.label}</span></button>`).join("")}
+        </div>
+      </section>
+      ${settings ? `
+        <section class="rk-card app-card-settings" aria-label="Settings">
+          <h2 class="rk-card-title">Settings</h2>
+          <div class="app-action-row">${settings}</div>
+        </section>` : ""}
     `;
   }
 
   function listHtml() {
     const list = layerMappings(mappings(), target.layer);
+    if (!list.length) return "";
     return `
-      <h2 class="rk-card-title">${layerName()} mappings</h2>
-      ${list.length ? "" : '<p class="app-note">No key is remapped on this layer.</p>'}
-      <div class="rk-list">
-        ${list.map((m) => `
-          <button type="button" class="rk-list-row app-mapping" data-action="select" data-value="${esc(m.source)}" data-focus="mapping-${esc(m.source)}" ${pressed(m.source === target.source)}>
-            <span class="rk-keychip">${esc(keyLabel(m.source))}</span>
-            ${icon("arrow", 14)}
-            <span>${esc(actionSummary(m.action, macros()))}</span>
-            <span class="rk-meta">${actionKind(m.action)}</span>
-          </button>`).join("")}
-      </div>
+      <section class="rk-card app-card-tight" aria-label="Mappings">
+        <h2 class="rk-card-title">${layerName()} mappings</h2>
+        <div class="rk-list app-mappings">
+          ${list.map((m) => `
+            <button type="button" class="rk-list-row app-mapping" data-action="select" data-value="${esc(m.source)}" data-focus="mapping-${esc(m.source)}" ${pressed(m.source === target.source)}>
+              <span class="rk-keychip">${esc(keyLabel(m.source))}</span>
+              ${icon("arrow", 14)}
+              <span>${esc(actionSummary(m.action, macros()))}</span>
+              <span class="rk-meta">${actionKind(m.action)}</span>
+            </button>`).join("")}
+        </div>
+      </section>
     `;
   }
 
   function render() {
-    const header = pageHeaderHtml("Remap", draftButtonsHtml());
+    const header = pageHeaderHtml("Remap", draftButtonsHtml()) + remapErrorHtml();
     if (!currentProfile()) {
       setHtml(root, header + noProfileHtml("Mappings are saved in a profile. Create one to remap keys."));
       return;
@@ -175,25 +158,15 @@ export function mountRemap(root) {
       setHtml(root, `${header}<section class="rk-card"><div class="rk-empty"><p>Remapping is available on keyboards only.</p></div></section>`);
       return;
     }
-    const count = layerMappings(mappings(), target.layer).length;
-    const hypershift = holdKey() ? `Hypershift (${keyLabel(holdKey())})` : "Hypershift";
     setHtml(root, `
-      ${header}
-      <section class="rk-card app-hero-remap" aria-label="Keyboard">
-        <div class="app-deck-bar">
-          <div class="app-inline">
-            <div class="rk-segmented" role="group" aria-label="Layer">
-              ${[["standard", "Standard"], ["hypershift", hypershift]].map(([id, label]) => `<button type="button" class="rk-segment" data-action="layer" data-value="${id}" data-focus="layer-${id}" ${pressed(id === target.layer)}>${esc(label)}</button>`).join("")}
-            </div>
-            ${holdKeyHtml()}
-          </div>
-          <span class="app-legend"><span aria-hidden="true"></span>Remapped · ${count} ${count === 1 ? "key" : "keys"}</span>
-        </div>
+      ${pageHeaderHtml("Remap", draftButtonsHtml(), layerHtml())}
+      ${remapErrorHtml()}
+      <section class="rk-card app-hero" aria-label="Keyboard">
         ${deckHtml({ describe: describeKey, interactive: true, label: "Keys" })}
       </section>
-      <div class="app-grid app-grid-wide">
-        <section class="rk-card" aria-label="Mapping editor" data-editor>${editorHtml()}</section>
-        <section class="rk-card app-card-tight">${listHtml()}</section>
+      <div class="app-stack">
+        <div class="app-stack" data-editor>${editorHtml()}</div>
+        ${listHtml()}
       </div>
     `);
   }
@@ -217,23 +190,27 @@ export function mountRemap(root) {
       },
       onDone: (keys) => {
         cancelCapture = null;
-        if (keys) edit = { ...edit, value: shortcut ? keys : keys[0] };
-        const editor = root.querySelector("[data-editor]");
-        if (editor) renderEditor();
+        if (!root.querySelector("[data-editor]")) return;
+        if (keys) change({ ...edit, value: shortcut ? keys : keys[0] });
+        else renderEditor();
       },
     });
     renderEditor();
   }
 
-  function store(action) {
-    draft.update({ key_mappings: setMapping(mappings(), target.layer, target.source, action) });
+  // An action still missing its value leaves the mapping as it is
+  function change(next) {
+    edit = next;
+    if (!typing) renderEditor();
+    const action = buildAction(edit);
+    if (!action && edit.type !== "default") return;
+    editRemap({ key_mappings: setMapping(mappings(), target.layer, target.source, action) });
   }
 
   onAction(root, {
     ...editorActions,
     layer: (el) => {
-      const first = layerMappings(mappings(), el.dataset.value)[0]?.source;
-      target = { layer: el.dataset.value, source: first ?? target.source };
+      target = { ...target, layer: el.dataset.value };
       loadEdit();
       render();
     },
@@ -241,22 +218,35 @@ export function mountRemap(root) {
     type: (el) => {
       cancelCapture?.();
       const stored = readAction(currentMapping()?.action);
-      edit = stored.type === el.dataset.value ? stored : { type: el.dataset.value, value: null };
-      renderEditor();
+      change(stored.type === el.dataset.value ? stored : { type: el.dataset.value, value: null });
     },
     record,
+    "hold-key": (el) => {
+      const keys = holdKeys(layoutKeys()).filter((key) => !unreachableKeys(currentPid()).includes(key));
+      // macOS does not report the release of Caps Lock
+      const disabled = (key) => key === "CapsLock" && state.get("appInfo")?.os === "macos";
+      openMenu(el, {
+        label: "Hold",
+        options: [["", "None"], ...keys.map((key) => [key, keyLabel(key), disabled(key)])],
+        current: holdKey() ?? "",
+        onPick: (key) => editRemap(holdKeyPatch(mappings(), key)),
+      });
+    },
+    macro: (el) => openMenu(el, {
+      label: "Macro",
+      options: macros().map((m) => [m.id, m.name]),
+      current: edit.value,
+      onPick: (id) => change({ ...edit, value: id }),
+    }),
     "open-macros": () => state.set("currentView", "macros"),
     browse: async () => {
       try {
         const path = await api.pickApplication();
-        if (path) edit = { type: "launch_app", value: path };
-        renderEditor();
+        if (path) change({ type: "launch_app", value: path });
       } catch (err) {
         reportError(err);
       }
     },
-    remove: () => store(null),
-    apply: () => store(edit.type === "default" ? null : buildAction(edit)),
   });
 
   root.addEventListener("click", (event) => {
@@ -264,20 +254,23 @@ export function mountRemap(root) {
     if (el && !el.disabled) select(toKeyCode(el.dataset.key));
   });
 
-  root.addEventListener("change", (event) => {
-    const { input } = event.target.dataset;
-    if (input === "hold-key") {
-      draft.update({ hypershift_key: event.target.value || null });
-    } else if (input === "macro") {
-      edit = { ...edit, value: event.target.value || null };
-      renderEditor();
-    }
+  let pressing = false;
+  root.addEventListener("pointerdown", () => {
+    pressing = true;
+    window.addEventListener("pointerup", () => {
+      pressing = false;
+    }, { once: true });
   });
 
-  root.addEventListener("input", (event) => {
+  // Applied once the path is complete: the edited key may be one of its letters
+  root.addEventListener("change", (event) => {
     if (event.target.dataset.input !== "app") return;
-    edit = { ...edit, value: event.target.value.trim() };
-    root.querySelector('[data-action="apply"]').disabled = !canApply();
+    const next = { ...edit, value: event.target.value.trim() };
+    // A click ends the typing: rendering before its release would drop it
+    typing = pressing;
+    change(next);
+    typing = false;
+    if (pressing) window.addEventListener("pointerup", () => setTimeout(render), { once: true });
   });
 
   const shown = () => [mappings(), macros(), holdKey()];
@@ -286,19 +279,20 @@ export function mountRemap(root) {
     if (!draft.get()) return;
     const previous = last;
     last = shown();
+    if (typing) return;
     // Something else changed, like the brightness: keep the mapping being edited
     if (last.every((value, i) => value === previous[i])) {
       syncDraftButtons(root);
       return;
     }
     if (target.source === holdKey()) {
-      target = { ...target, source: layoutKeys().map((k) => toKeyCode(k.id)).find((k) => k && k !== holdKey()) };
+      target = { ...target, source: null };
     }
     loadEdit();
     render();
   });
 
-  if (target.source === holdKey()) target = { ...target, source: "Escape" };
+  if (target.source === holdKey()) target = { ...target, source: null };
   loadEdit();
   render();
   return {
@@ -306,6 +300,7 @@ export function mountRemap(root) {
     destroy() {
       unsubscribe();
       cancelCapture?.();
+      target = { ...target, source: null };
     },
   };
 }

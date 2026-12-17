@@ -32,6 +32,10 @@ export const currentPid = () => state.get("selectedPid");
 
 export const isKeyboard = (pid) => (connectedDevice(pid)?.device_type ?? "keyboard").toLowerCase() === "keyboard";
 
+// Keys whose presses the app never sees. rdev does not report Menu on Linux
+export const unreachableKeys = (pid) =>
+  [...(knownState(pid)?.firmware_keys ?? []), ...(state.get("appInfo")?.os === "linux" ? ["ContextMenu"] : [])];
+
 // "Save to device" also enrolls the device and applies the edited profile
 export function canSave() {
   if (!draft.get()) return false;
@@ -52,6 +56,7 @@ function storedDeviceProfile() {
 export function reloadDraft() {
   previewLighting.cancel();
   previewBrightness.cancel();
+  previewRemap.cancel();
   draft.load(storedDeviceProfile());
 }
 
@@ -85,8 +90,17 @@ const previewLighting = sendLatest((pid, lighting) => api.setLighting(pid, light
 
 const previewBrightness = sendLatest((pid, level) => api.setBrightness(pid, level, false), reportError);
 
+export async function refreshRemapError() {
+  state.set("remapError", await api.getRemapError());
+}
+
+const previewRemap = sendLatest(async (pid, deviceProfile) => {
+  await api.previewRemap(pid, deviceProfile);
+  await refreshRemapError();
+}, reportError);
+
 // Wait for the previews to end, so that none lands after what is sent next
-const stopPreviews = () => Promise.all([previewLighting.cancel(), previewBrightness.cancel()]);
+const stopPreviews = () => Promise.all([previewLighting, previewBrightness, previewRemap].map((p) => p.cancel()));
 
 export function editLighting(lighting) {
   draft.update(lightingPatch(draft.get(), lighting));
@@ -96,6 +110,12 @@ export function editLighting(lighting) {
 export function editBrightness(brightness) {
   draft.update({ brightness });
   if (isLive()) previewBrightness(currentPid(), brightness);
+}
+
+// `patch` holds any of `key_mappings`, `macros` and `hypershift_key`
+export function editRemap(patch) {
+  draft.update(patch);
+  if (isLive()) previewRemap(currentPid(), draft.get());
 }
 
 let reading = false;
@@ -126,6 +146,7 @@ export function discardDraft() {
   if (!live || !stored) return;
   previewLighting(currentPid(), stored.lighting);
   previewBrightness(currentPid(), stored.brightness);
+  previewRemap(currentPid(), stored);
 }
 
 // True when there is nothing to lose, or the user agreed to lose it
@@ -165,6 +186,7 @@ export async function applyProfile(profileId) {
   try {
     await stopPreviews();
     await api.applyProfile(profileId);
+    await refreshRemapError();
     state.set("activeProfileId", profileId);
     state.set("editingProfileId", null);
     reloadDraft();
@@ -212,6 +234,7 @@ export async function saveToDevice() {
     if (profile) {
       await storeProfile({ ...profile, devices: { ...profile.devices, [pid]: edited } });
       await api.applyProfile(profile.id);
+      await refreshRemapError();
       state.set("activeProfileId", profile.id);
       state.set("editingProfileId", null);
     } else {

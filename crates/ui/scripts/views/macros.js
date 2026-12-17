@@ -1,8 +1,10 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
-import { draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons } from "../components/page-header.js";
+import {
+  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
+} from "../components/page-header.js";
 import { icon } from "../icons.js";
-import { currentProfile, draft } from "../session.js";
+import { currentProfile, draft, editRemap } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { newId } from "../utils/id.js";
@@ -29,7 +31,7 @@ export function mountMacros(root) {
   const mappingsOf = (id) => macroMappings(draft.get().key_mappings, id);
 
   const updateMacro = (patch) =>
-    draft.update({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
+    editRemap({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
 
   function listHtml() {
     return macros().map((m) => {
@@ -49,7 +51,7 @@ export function mountMacros(root) {
   function assignedHtml(macro) {
     const [mapping] = mappingsOf(macro.id);
     const text = mapping
-      ? `${keyLabel(mapping.source)} · ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
+      ? `${keyLabel(mapping.source)} on ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
       : "Not assigned";
     return `
       <span class="rk-field">
@@ -119,7 +121,7 @@ export function mountMacros(root) {
     const macro = current();
     const enrolled = currentProfile() != null;
     const create = `<button type="button" class="rk-btn" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}New macro</button>`;
-    const header = pageHeaderHtml("Macros", (enrolled ? create : "") + draftButtonsHtml());
+    const header = pageHeaderHtml("Macros", (enrolled ? create : "") + draftButtonsHtml()) + remapErrorHtml();
     if (!enrolled) {
       setHtml(root, header + noProfileHtml("Macros are saved in a profile. Create one to record keys."));
     } else if (!macro) {
@@ -138,7 +140,7 @@ export function mountMacros(root) {
   function add(macro) {
     selectedId = macro.id;
     eventIndex = 0;
-    draft.update({ macros: [...macros(), macro] });
+    editRemap({ macros: [...macros(), macro] });
     root.querySelector('[data-input="name"]')?.select();
   }
 
@@ -183,7 +185,7 @@ export function mountMacros(root) {
     if (!ok) return;
     selectedId = macros().find((m) => m.id !== macro.id)?.id ?? null;
     eventIndex = 0;
-    draft.update({
+    editRemap({
       macros: macros().filter((m) => m.id !== macro.id),
       key_mappings: draft.get().key_mappings.filter((m) => !bound.includes(m)),
     });

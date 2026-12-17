@@ -52,7 +52,8 @@ export function mountProfiles(root) {
       <div class="app-profile-device">
         ${icon("keyboard", 20)}
         <b>${esc(deviceName(device.pid))}</b>
-        <span>${effectById(device.lighting.type).label} · ${levelToPercent(device.brightness)}%</span>
+        <span>${effectById(device.lighting.type).label}</span>
+        <span>${levelToPercent(device.brightness)}%</span>
         <span class="app-inline">${countsHtml([device])}</span>
         <span class="app-grow"></span>
         <button type="button" class="app-link" data-action="edit" data-value="${device.pid}" data-focus="edit-${device.pid}">Edit</button>

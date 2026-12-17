@@ -12,7 +12,7 @@ const SAME_NAME = new Set([
   "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight",
   "Space", "Tab", "Escape", "Delete", "Insert", "Home", "End", "PageUp", "PageDown",
   "CapsLock", "PrintScreen", "ScrollLock", "Pause", "NumLock",
-  "Minus", "Equal", "Quote", "Comma", "Slash", "IntlBackslash",
+  "Minus", "Equal", "Quote", "Comma", "Slash", "IntlBackslash", "ContextMenu",
 ]);
 
 const MODIFIERS = new Set([
@@ -21,8 +21,9 @@ const MODIFIERS = new Set([
 
 const LEGENDS = {
   Escape: "Esc", BackSpace: "Bksp", CapsLock: "Caps", Return: "Enter", KpReturn: "Num Enter",
-  ShiftLeft: "Shift", ShiftRight: "Right Shift", ControlLeft: "Ctrl", ControlRight: "Right Ctrl",
-  Alt: "Alt", AltGr: "Right Alt", MetaLeft: "Super", MetaRight: "Right Super", Function: "Fn",
+  ShiftLeft: "Left Shift", ShiftRight: "Right Shift", ControlLeft: "Left Ctrl", ControlRight: "Right Ctrl",
+  ContextMenu: "Right Menu", Alt: "Left Alt", AltGr: "Right Alt", MetaLeft: "Left Super", MetaRight: "Right Super",
+  Function: "Fn",
   UpArrow: "Up", DownArrow: "Down", LeftArrow: "Left", RightArrow: "Right",
   PageUp: "Page Up", PageDown: "Page Down", PrintScreen: "Print Screen", ScrollLock: "Scroll Lock", NumLock: "Num Lock",
   Minus: "-", Equal: "=", LeftBracket: "[", RightBracket: "]", SemiColon: ";", Quote: "'",
@@ -45,6 +46,17 @@ export function keyLabel(keyCode) {
   if (/^Num\d$/.test(keyCode)) return keyCode.slice(3);
   if (/^Kp\d$/.test(keyCode)) return `Num ${keyCode.slice(2)}`;
   return keyCode;
+}
+
+// Keys of a layout offered to hold Hypershift: Esc, Tab, Caps, then the row of Ctrl up to the right Ctrl, without Space
+export function holdKeys(layoutKeys) {
+  const ctrl = layoutKeys.find((k) => k.id === "ControlLeft");
+  const end = layoutKeys.find((k) => k.id === "ControlRight")?.col ?? Infinity;
+  const inCtrlRow = (k) => ctrl && k.row === ctrl.row && k.col >= ctrl.col && k.col <= end && k.id !== "Space";
+  return [
+    ...["Escape", "Tab", "CapsLock"].filter((id) => layoutKeys.some((k) => k.id === id)),
+    ...layoutKeys.filter(inCtrlRow).map((k) => toKeyCode(k.id)).filter(Boolean),
+  ];
 }
 
 export const isModifier = (keyCode) => MODIFIERS.has(keyCode);

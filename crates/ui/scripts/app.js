@@ -5,7 +5,7 @@ import { openProfileMenu, profilePickerHtml } from "./components/profile-picker.
 import { icon } from "./icons.js";
 import {
   activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, followBrightnessKeys, isKeyboard,
-  knownState, refreshProfiles, selectDevice, storeProfile, syncDraft, syncSelection,
+  knownState, refreshProfiles, refreshRemapError, selectDevice, storeProfile, syncDraft, syncSelection,
 } from "./session.js";
 import { state } from "./state.js";
 import { esc, onAction, setHtml } from "./utils/dom.js";
@@ -186,11 +186,12 @@ const guard = (fn) => (event) => Promise.resolve(fn(event?.payload)).catch(repor
 function wireEvents() {
   [
     "currentView", "connectedDevices", "knownDeviceStates", "selectedPid", "profiles", "activeProfileId",
-    "editingProfileId", "settings", "appInfo", "accessibilityGranted",
+    "editingProfileId", "settings", "appInfo", "accessibilityGranted", "remapError",
   ].forEach((key) => state.subscribe(key, scheduleRender));
   state.subscribe("settings", applyTheme);
   prefersDark.addEventListener("change", applyTheme);
   window.addEventListener("focus", guard(refreshAccessibility));
+  window.addEventListener("focus", guard(refreshRemapError));
   window.addEventListener("focus", followBrightnessKeys);
   setInterval(() => {
     if (!document.hidden) followBrightnessKeys();
@@ -217,7 +218,10 @@ function wireEvents() {
     syncDraft();
   }));
 
-  api.listen("profile-applied", guard((payload) => followActiveProfile(payload.profile_id)));
+  api.listen("profile-applied", guard((payload) => {
+    followActiveProfile(payload.profile_id);
+    return refreshRemapError();
+  }));
 }
 
 async function boot() {
@@ -233,6 +237,7 @@ async function boot() {
     refreshDevices(),
     refreshProfiles(),
     refreshAccessibility(),
+    refreshRemapError(),
   ]);
   results.filter((r) => r.status === "rejected").forEach((r) => reportError(r.reason));
   applyTheme();

@@ -70,6 +70,9 @@ impl Default for DeviceDatabase {
 mod tests {
     use super::*;
     use crate::database::descriptor::DeviceType;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use crate::features::mapping::parse_keycode;
+    use crate::features::mapping::KeyCode;
 
     const FIXTURE: &str = r#"{
         "devices": [
@@ -83,6 +86,7 @@ mod tests {
                 "connection": "wired",
                 "transaction_id": "0x1F",
                 "api": "extended",
+                "firmware_keys": ["Function"],
                 "wait_us": [100, 200],
                 "quirks": ["RequiresDriverMode"]
             },
@@ -129,6 +133,26 @@ mod tests {
         let db = fixture();
         assert!(db.lookup(1).unwrap().has_quirk("RequiresDriverMode"));
         assert!(!db.lookup(3).unwrap().has_quirk("RequiresDriverMode"));
+    }
+
+    #[test]
+    fn firmware_keys_are_read_and_default_to_none() {
+        let db = fixture();
+        let keys = |pid| &db.lookup(pid).unwrap().firmware_keys;
+        assert_eq!(*keys(1), [KeyCode("Function".to_string())]);
+        assert!(keys(3).is_empty());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn bundled_firmware_keys_are_known_key_codes() {
+        let db = DeviceDatabase::load();
+        for pid in db.supported_pids() {
+            let device = db.lookup(pid).unwrap();
+            for key in &device.firmware_keys {
+                assert!(parse_keycode(&key.0).is_some(), "{}: {key:?}", device.name);
+            }
+        }
     }
 
     #[test]

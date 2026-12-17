@@ -20,6 +20,8 @@ const data = {
   },
   appInfo: null,
   accessibilityGranted: true,
+  // Why the mappings are not running, null when they are or when there are none
+  remapError: null,
   currentView: "lighting",
 };
 

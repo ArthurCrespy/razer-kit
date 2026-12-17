@@ -4,8 +4,8 @@
 > Razer peripherals. It is intended as a reference for contributors adding new commands
 > or new device support.
 >
-> All information is derived from the implemented Rust code in `src-core/src/protocol/`
-> and `src-core/src/hid/`, cross-referenced with the OpenRazer kernel driver source.
+> All information is derived from the implemented Rust code in `crates/core/src/protocol/`
+> and `crates/core/src/hid/`, cross-referenced with the OpenRazer kernel driver source.
 
 ---
 
@@ -92,7 +92,7 @@ status triggers an automatic retry with exponential backoff (see § 8).
 ### Rust representation
 
 ```rust
-// src-core/src/protocol/packet.rs
+// crates/core/src/protocol/packet.rs
 pub struct RazerPacket {
     pub status: u8,
     pub transaction_id: u8,
@@ -197,7 +197,7 @@ need to be added to the device database and applied before serialisation.
 
 The `arguments[1]` byte in Extended lighting commands identifies which LED zone the
 command targets. The following constants are defined in
-`src-core/src/protocol/command.rs`:
+`crates/core/src/protocol/command.rs`:
 
 | Constant        | Value  | Description                                         |
 |-----------------|--------|-----------------------------------------------------|
@@ -732,7 +732,7 @@ The delay between `send_feature_report` and `get_feature_report` must be tuned p
 device. Too short and the response is garbage or the previous packet is returned.
 Too long wastes time.
 
-Delays are stored in `src-core/src/database/devices.json` as `wait_us: [min, max]`
+Delays are stored in `crates/core/src/database/devices.json` as `wait_us: [min, max]`
 (microseconds). The `min` value is what razer-kit actually sleeps for.
 
 ### Wired keyboards
@@ -890,11 +890,11 @@ Once you have identified the command class, command ID, data_size, and argument
 layout from the capture:
 
 1. Add a constructor method to `impl RazerPacket` in
-   `src-core/src/protocol/command.rs`, following the existing pattern.
+   `crates/core/src/protocol/command.rs`, following the existing pattern.
 2. Write unit tests in `tests/command_tests.rs` verifying the class, ID,
    data_size, argument positions, and CRC validity.
 3. If the command requires a new response field, add an extraction method to
-   `RazerResponse` in `src-core/src/protocol/response.rs`.
+   `RazerResponse` in `crates/core/src/protocol/response.rs`.
 4. Expose it through a Tauri command in `src-tauri/src/commands.rs` if user-facing.
 
 See `docs/ADDING_DEVICES.md` for the full guide to adding a new device.
@@ -902,5 +902,5 @@ See `docs/ADDING_DEVICES.md` for the full guide to adding a new device.
 ---
 
 *This document reflects the state of the implementation as of razer-kit v0.1.
-For the authoritative source, refer to the Rust code in `src-core/src/protocol/`
+For the authoritative source, refer to the Rust code in `crates/core/src/protocol/`
 and the OpenRazer project at https://github.com/openrazer/openrazer.*

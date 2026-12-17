@@ -30,7 +30,7 @@ impl Macro {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::sync::{Arc, Mutex, MutexGuard};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -167,32 +167,6 @@ impl Drop for MacroRecorder {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-static PLAYING: AtomicUsize = AtomicUsize::new(0);
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub fn is_playing() -> bool {
-    PLAYING.load(Ordering::SeqCst) > 0
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-struct PlayingGuard;
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-impl PlayingGuard {
-    fn new() -> Self {
-        PLAYING.fetch_add(1, Ordering::SeqCst);
-        PlayingGuard
-    }
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-impl Drop for PlayingGuard {
-    fn drop(&mut self) {
-        PLAYING.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
 pub struct MacroPlayer;
 
 impl MacroPlayer {
@@ -204,24 +178,19 @@ impl MacroPlayer {
             use std::thread;
             use std::time::Duration;
 
-            use crate::features::mapping::keycode_to_rdev_key;
+            use crate::features::key_tap::post;
 
-            let _playing = PlayingGuard::new();
             for ev in &m.events {
-                match ev {
+                let sent = match ev {
                     MacroEvent::Delay { ms } => {
                         thread::sleep(Duration::from_millis(*ms as u64));
+                        Ok(())
                     }
-                    MacroEvent::KeyDown { key } => {
-                        if let Some(rk) = keycode_to_rdev_key(key.clone()) {
-                            let _ = rdev::simulate(&rdev::EventType::KeyPress(rk));
-                        }
-                    }
-                    MacroEvent::KeyUp { key } => {
-                        if let Some(rk) = keycode_to_rdev_key(key.clone()) {
-                            let _ = rdev::simulate(&rdev::EventType::KeyRelease(rk));
-                        }
-                    }
+                    MacroEvent::KeyDown { key } => post(key, true),
+                    MacroEvent::KeyUp { key } => post(key, false),
+                };
+                if let Err(e) = sent {
+                    log::warn!("macro {:?}: {e}", m.name);
                 }
             }
         }

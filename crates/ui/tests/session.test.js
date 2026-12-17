@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { draftButtonsHtml, editorActions } from "../scripts/components/page-header.js";
-import { draft, editBrightness, editLighting, followBrightnessKeys, reloadDraft, saveToDevice } from "../scripts/session.js";
+import { draftButtonsHtml, editorActions, remapErrorHtml } from "../scripts/components/page-header.js";
+import { draft, editBrightness, editLighting, editRemap, followBrightnessKeys, reloadDraft, saveToDevice, unreachableKeys } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { controlsToLighting, profileToControls } from "../scripts/utils/lighting.js";
 
@@ -16,12 +16,16 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 let sent;
 let keyboardLevel;
+let remapError;
 
 beforeEach(async () => {
   await settle();
   sent = [];
   keyboardLevel = null;
+  remapError = null;
   const invoke = async (cmd, args) => {
+    // Read after each change of the mappings
+    if (cmd === "get_remap_error") return remapError;
     sent.push([cmd, args]);
     if (cmd === "read_brightness_change") return keyboardLevel;
     return cmd === "get_profiles" ? [...state.get("profiles")] : null;
@@ -57,6 +61,7 @@ test("Discard restores the stored profile on the keyboard", async () => {
   assert.deepEqual(sent, [
     ["set_lighting", { pid: PID, lighting: stored.lighting, persistent: false }],
     ["set_brightness", { pid: PID, level: stored.brightness, persistent: false }],
+    ["preview_remap", { pid: PID, keyMappings: [], macros: [], hypershiftKey: null }],
   ]);
 });
 
@@ -98,6 +103,48 @@ test("the painted keys stay in the saved profile whatever the effect", async () 
   assert.deepEqual([draft.get().lighting, draft.get().custom_keys], [custom, []]);
 });
 
+const mapping = { source: "KeyA", action: "disable", layer: "standard" };
+
+test("a mapping runs before it is saved, and Discard removes it", async () => {
+  editRemap({ key_mappings: [mapping] });
+  await settle();
+  assert.deepEqual(sent, [["preview_remap", { pid: PID, keyMappings: [mapping], macros: [], hypershiftKey: null }]]);
+  editorActions.discard();
+  await settle();
+  assert.deepEqual(sent.at(-1), ["preview_remap", { pid: PID, keyMappings: [], macros: [], hypershiftKey: null }]);
+});
+
+test("mappings that cannot run say why until they do", async () => {
+  remapError = "no <access>";
+  editRemap({ key_mappings: [mapping] });
+  await settle();
+  assert.match(remapErrorHtml(), /no &lt;access&gt;/);
+  remapError = null;
+  await saveToDevice();
+  assert.equal(remapErrorHtml(), "");
+});
+
+test("a mapping of a profile that is not active does not run", async () => {
+  state.set("editingProfileId", "b");
+  reloadDraft();
+  editRemap({ key_mappings: [mapping] });
+  await settle();
+  assert.deepEqual(sent, []);
+});
+
+test("the keys handled by the firmware depend on the device", () => {
+  state.set("knownDeviceStates", [{ pid: PID, firmware_keys: ["Function"] }, { pid: 2, firmware_keys: [] }]);
+  assert.deepEqual([PID, 2, 3].map(unreachableKeys), [["Function"], [], []]);
+  state.set("knownDeviceStates", []);
+});
+
+test("Menu can only be remapped where its presses are seen", () => {
+  state.set("appInfo", { os: "macos" });
+  assert.equal(unreachableKeys(PID).includes("ContextMenu"), false);
+  state.set("appInfo", { os: "linux" });
+  assert.equal(unreachableKeys(PID).includes("ContextMenu"), true);
+});
+
 test("leaving Custom and coming back is not an edit", () => {
   const custom = { type: "custom", keys: [{ row: 0, col: 1, r: 1, g: 2, b: 3 }] };
   draft.load({ ...stored, lighting: custom });
@@ -116,7 +163,7 @@ test("the brightness keys make an unsaved edit that is not sent back", async () 
   assert.deepEqual([draft.get().brightness, draft.isDirty()], [128, true]);
   assert.ok(sent.every(([cmd]) => cmd === "read_brightness_change"));
   editorActions.discard();
-  assert.equal(sent.at(-1)[1].level, stored.brightness);
+  assert.equal(sent.find(([cmd]) => cmd === "set_brightness")[1].level, stored.brightness);
 });
 
 test("a slider moved during the read wins over the brightness keys", async () => {

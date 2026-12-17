@@ -6,7 +6,7 @@ import { layoutRows, rowHtml } from "../scripts/components/deck.js";
 import { keyLabel, toKeyCode } from "../scripts/utils/keys.js";
 import { eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../scripts/utils/macros.js";
 import {
-  actionKind, actionSummary, buildAction, findMapping, layerMappings, readAction, setMapping,
+  actionKind, actionSummary, buildAction, findMapping, holdKeyPatch, layerMappings, readAction, setMapping,
 } from "../scripts/utils/mappings.js";
 
 const readLayout = (name) => JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8"));
@@ -48,18 +48,20 @@ test("the ISO layout lights the two keys ANSI boards do not have", () => {
   assert.equal(led(ansi, "IntlBackslash"), undefined);
 });
 
-test("layout keys have a key code of their own, except Menu", () => {
+test("layout keys have a key code of their own", () => {
   for (const layout of [ansi, iso]) {
-    assert.deepEqual(layout.keys.filter((key) => !toKeyCode(key.id)).map((key) => key.id), ["ContextMenu"]);
+    assert.ok(layout.keys.every((key) => toKeyCode(key.id)));
     assert.equal(new Set(layout.keys.map((key) => toKeyCode(key.id))).size, layout.keys.length);
   }
 });
 
 test("the backend knows the key code of every layout key", () => {
   const rust = readFileSync(new URL("../../core/src/features/mapping.rs", import.meta.url), "utf8");
-  const parser = rust.slice(rust.indexOf("pub fn parse_keycode"), rust.indexOf("fn simulate_key"));
+  const [start, end] = ["pub fn parse_keycode", "pub fn launch_command"].map((mark) => rust.indexOf(mark));
+  assert.ok(start > 0 && end > start);
+  const parser = rust.slice(start, end);
   const codes = [...ansi.keys, ...iso.keys].map((key) => toKeyCode(key.id));
-  assert.deepEqual(codes.filter((code) => code && !parser.includes(`"${code}"`)), []);
+  assert.deepEqual(codes.filter((code) => !parser.includes(`"${code}"`)), []);
 });
 
 test("browser codes become backend key codes", () => {
@@ -81,7 +83,7 @@ test("actions survive a round trip through the editor", () => {
 
 test("actions are summed up in plain words", () => {
   const macros = [{ id: "id", name: "Git push" }];
-  assert.equal(actionSummary({ shortcut: ["ControlLeft", "KeyC"] }, macros), "Ctrl + C");
+  assert.equal(actionSummary({ shortcut: ["ControlLeft", "KeyC"] }, macros), "Left Ctrl + C");
   assert.equal(actionSummary({ launch_app: "/Applications/Terminal.app" }, macros), "Terminal");
   assert.equal(actionSummary({ run_macro: "id" }, macros), "Git push");
   assert.equal(actionSummary({ run_macro: "gone" }, macros), "Missing macro");
@@ -99,6 +101,14 @@ test("the same key can be mapped once per layer", () => {
   assert.deepEqual(layerMappings(mappings, "standard"), []);
   assert.equal(layerMappings(mappings, "hypershift").length, 1);
   assert.deepEqual(setMapping(mappings, "standard", "KeyB", null), mappings);
+});
+
+test("choosing the Hypershift key clears its own mappings only", () => {
+  const on = (source, layer) => ({ source, layer, action: "disable" });
+  const kept = [on("KeyA", "standard"), on("KeyB", "hypershift")];
+  const mappings = [...kept, on("ControlRight", "standard"), on("ControlRight", "hypershift")];
+  assert.deepEqual(holdKeyPatch(mappings, "ControlRight"), { hypershift_key: "ControlRight", key_mappings: kept });
+  assert.deepEqual(holdKeyPatch(mappings, ""), { hypershift_key: null, key_mappings: mappings });
 });
 
 test("macro events can be inserted, moved and removed", () => {

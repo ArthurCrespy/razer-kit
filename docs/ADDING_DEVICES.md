@@ -11,12 +11,12 @@ the app.
 
 "Adding a device" in razer-kit means three things:
 
-1. **Adding a JSON entry** to `src-core/src/database/devices.json` — the single
+1. **Adding a JSON entry** to `crates/core/src/database/devices.json` — the single
    source of truth for every supported device. The app will discover and open the
    device only if its USB PID is present there.
 2. **Verifying the entry is correct** by running the existing test suite and, if
    possible, by connecting the physical device.
-3. **Opening a pull request** with the new entry and any tests.
+3. **Opening a pull request** with the new entry, and tests if it needs new code.
 
 No Rust code changes are required for most devices. The protocol, the HID layer,
 and the command set are already implemented. All you need to supply is the right
@@ -118,6 +118,7 @@ Before filling in the JSON, answer these questions about the device:
 | What polling rates does it support? | Product page; OpenRazer for the list |
 | Does it support battery queries? | Wireless devices almost always do |
 | Does it have macro keys? | Physical keyboard layout |
+| Does the firmware keep some keys for itself, such as Fn? (keyboard) | See [Firmware keys](#firmware-keys) below |
 | Does it have a scroll mode / smart reel? | Basilisk family only |
 
 ### Lighting effect compatibility
@@ -132,6 +133,19 @@ Additional effects by device class:
   work at the zone level but `custom_frame` requires a matrix.
 - **Mice**: typically `static`, `breathing`, `spectrum`, `reactive`, `none`.
   Wave and starlight are uncommon on mice.
+
+### Firmware keys
+
+Some keys never reach the operating system: the keyboard handles them alone. This is often the case of Fn on compact
+keyboards, where it unlocks the second legends. razer-kit cannot remap such a key, nor use it as the Hypershift key.
+
+To find out, press the key alone while watching the key events of the system:
+
+- **macOS**: Karabiner-EventViewer, with no rule changing that key.
+- **Linux**: `sudo evtest`, then pick the keyboard.
+
+If nothing shows up, list the key in `firmware_keys`. The Remap page then disables it on the keyboard and leaves it out
+of the Hypershift "Hold" menu. Do not list a key that does show up, even if razer-kit does not support it yet.
 
 ### Known quirks
 
@@ -167,7 +181,7 @@ razer-kit falls back to the interface number:
 - **Keyboards**: interface number `2`
 - **Mice**: interface number `0`
 
-You do not need to configure this in `devices.json`. The manager (`src-core/src/hid/manager.rs`)
+You do not need to configure this in `devices.json`. The manager (`crates/core/src/hid/manager.rs`)
 handles both methods automatically. However, if your device uses a non-standard
 interface number, open a discussion before proceeding.
 
@@ -187,7 +201,7 @@ output.
 The database lives at:
 
 ```
-src-core/src/database/devices.json
+crates/core/src/database/devices.json
 ```
 
 It is compiled directly into the binary with `include_str!`, so no runtime file
@@ -214,6 +228,7 @@ path is needed.
     "macro_keys": false,
     "key_remapping": true
   },
+  "firmware_keys": ["Function"],
   "wait_us": [600, 800],
   "quirks": []
 }
@@ -272,6 +287,7 @@ path is needed.
 | `features.scroll_smart_reel` | boolean | Optional. Basilisk family. |
 | `features.dial` | boolean | Optional. Whether the device has an analog dial (BlackWidow V4 Pro). |
 | `features.side_buttons` | integer | Optional. Number of side buttons (Naga family). |
+| `firmware_keys` | string array | Optional. Keys the firmware handles alone, so that they can be neither remapped nor used as the Hypershift key. Uses the key codes of `parse_keycode` in `crates/core/src/features/mapping.rs`, for example `"Function"` for Fn. Keyboards only. See [Firmware keys](#firmware-keys). |
 | `wait_us` | array or object | Microsecond delay range between feature-report write and read. Use `[min, max]` for single-connection devices. Use `{ "wired": [min, max], "wireless": [min, max] }` for dual devices. Typical values: wired `[600, 800]`, wireless `[900, 1000]`. |
 | `quirks` | string array | Known quirks for this device. See the quirk table in Step 3. Empty array if none. |
 
@@ -298,13 +314,13 @@ The database indexes every PID separately, so both will resolve to the same
 
 ```sh
 cd /path/to/razer-kit
-python3 -m json.tool src-core/src/database/devices.json > /dev/null && echo "JSON OK"
+python3 -m json.tool crates/core/src/database/devices.json > /dev/null && echo "JSON OK"
 ```
 
 Or with `jq` if available:
 
 ```sh
-jq empty src-core/src/database/devices.json && echo "JSON OK"
+jq empty crates/core/src/database/devices.json && echo "JSON OK"
 ```
 
 ### 2. Run the database unit tests
@@ -313,51 +329,21 @@ jq empty src-core/src/database/devices.json && echo "JSON OK"
 cargo test -p razer-kit-core --lib database
 ```
 
-All existing tests must still pass. The test in `database.rs` checks that the
-number of supported PIDs is at least 11 — this threshold will automatically be
-met as you add entries.
+All existing tests must still pass. Those named `bundled_*` read the real
+`devices.json` and check rules that hold for any device: no PID declared twice,
+ordered delays, known key codes in `firmware_keys`. They cover your entry
+without any change.
 
-### 3. Add a test for the new device
+### 3. Add a test only for new behaviour
 
-Open `src-core/src/database/database.rs` and add a test in the `#[cfg(test)]`
-block:
+Do not write a test that repeats the values of your entry: it would only check
+that the JSON was copied twice. A test is needed when the device brings
+something new:
 
-```rust
-#[test]
-fn example_keyboard_resolves_correctly() {
-    let db = DeviceDatabase::load();
-
-    // Replace 0xXXXX with the actual PID.
-    let d = db.lookup(0xXXXX).expect("PID present in database");
-
-    assert_eq!(d.name, "Razer Example Keyboard");
-    assert_eq!(d.device_type, DeviceType::Keyboard);
-    // Verify timing:
-    assert_eq!(d.wait_us_for(0xXXXX), (600, 800));
-    // Verify quirks if any:
-    // assert!(d.has_quirk("RequiresDriverMode"));
-}
-```
-
-For a dual-connection mouse with different timing per PID:
-
-```rust
-#[test]
-fn example_mouse_wired_and_wireless_timing() {
-    let db = DeviceDatabase::load();
-    let wired   = db.lookup(0xXXXX).expect("wired PID present");
-    let wireless = db.lookup(0xXXXY).expect("wireless PID present");
-
-    assert_eq!(wired.wait_us_for(0xXXXX),   (600,  800));
-    assert_eq!(wireless.wait_us_for(0xXXXY), (900, 1000));
-}
-```
-
-Run the tests again to confirm they pass:
-
-```sh
-cargo test -p razer-kit-core
-```
+- **A new field, quirk or rule in the code**: test it in
+  `crates/core/src/database/database.rs` on the made-up devices of `FIXTURE`.
+- **A rule every device must follow**: add a `bundled_*` test that goes through
+  all the entries, without naming any.
 
 ### 4. Verify device discovery with the physical hardware (optional but recommended)
 
@@ -369,7 +355,7 @@ app's device list, or temporarily add a quick test binary:
 cargo build -p razer-kit-core
 
 # A quick way to verify discovery without a full UI: add a test binary or
-# use `cargo run --example discover` if you create one in src-core/examples/.
+# use `cargo run --example discover` if you create one in crates/core/examples/.
 ```
 
 If the device does not appear, the most common causes are:
@@ -382,7 +368,7 @@ If the device does not appear, the most common causes are:
   ```
 - **Wrong interface**: the usage-page/interface-number filter may not match.
   Run `lsusb -v` and compare the interfaces against the logic in
-  `src-core/src/hid/manager.rs`.
+  `crates/core/src/hid/manager.rs`.
 
 ### 5. Run the full test suite
 
@@ -406,9 +392,10 @@ Before opening the PR, verify:
 - [ ] `cargo test` passes with zero failures.
 - [ ] `cargo clippy -- -D warnings` produces no warnings.
 - [ ] `cargo fmt --check` shows no formatting issues.
-- [ ] A test for the new PID(s) has been added to `database.rs`.
+- [ ] Any new behaviour is tested on the fixture of `database.rs`, not on the values of the entry.
 - [ ] The device entry includes all known capabilities (lighting effects, DPI
       range, poll rates, quirks).
+- [ ] The keys the firmware keeps for itself are listed in `firmware_keys` (keyboards).
 - [ ] If the device has a regional variant (JP, DE, FR, etc.), all PIDs are listed.
 - [ ] The PR description mentions the physical device you tested with (or notes
       that it is untested if you are working from OpenRazer data only).
@@ -425,7 +412,7 @@ Before opening the PR, verify:
 
 ### What was added
 - New entry in `devices.json`
-- Unit test in `database.rs`
+- Tests for new behaviour, if any
 
 ### Testing
 - [ ] Tested on physical hardware (macOS / Linux)

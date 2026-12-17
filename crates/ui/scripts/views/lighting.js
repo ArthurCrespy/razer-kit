@@ -158,7 +158,7 @@ export function mountLighting(root) {
     setHtml(root, `
       ${pageHeaderHtml("Lighting", draftButtonsHtml())}
       ${keyboard ? `<section class="rk-card app-hero" aria-label="Live preview" data-preview>${previewHtml()}</section>` : ""}
-      <div class="app-lighting-cards">
+      <div class="app-stack">
         <section class="rk-card app-card-tight">
           <h2 class="rk-card-title">Effect</h2>
           <div class="rk-tiles">
