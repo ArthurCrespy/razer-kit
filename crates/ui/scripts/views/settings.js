@@ -1,9 +1,7 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
-import {
-  batteryText, connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml,
-} from "../components/rows.js";
+import { connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml } from "../components/rows.js";
 import { wordmarkHtml } from "../components/wordmark.js";
 import { deviceName } from "../session.js";
 import { state } from "../state.js";
@@ -23,7 +21,6 @@ function logLine({ at, direction, pid, hex }) {
 
 export function mountSettings(root) {
   let launchAtLogin = false;
-  let batteries = {};
   let log = [];
   let logChannel = "commands";
   let logTimer = null;
@@ -42,20 +39,11 @@ export function mountSettings(root) {
     if (!devices.length) return "";
     return groupHtml("Known devices", `
       <div class="rk-rows app-rows">
-        ${devices.map((d) => {
-          const battery = batteries[d.pid];
-          const facts = [
-            d.firmware && `Firmware ${d.firmware}`,
-            d.serial,
-            battery && `Battery ${batteryText(battery)}`,
-          ].filter(Boolean);
-          return `
-            <div class="rk-row">
-              <span class="rk-row-label">${esc(deviceName(d.pid))}</span>
-              <span class="app-path">${esc(facts.join(", "))}</span>
-              ${connectionHtml(d.pid, d.last_seen)}
-            </div>`;
-        }).join("")}
+        ${devices.map((d) => `
+          <div class="rk-row">
+            <span class="rk-row-label app-inline">${esc(deviceName(d.pid))} <span class="app-path">${esc([d.serial, d.firmware && `v${d.firmware}`].filter(Boolean).join(" "))}</span></span>
+            ${connectionHtml(d.pid, d.last_seen)}
+          </div>`).join("")}
       </div>
     `);
   }
@@ -196,10 +184,6 @@ export function mountSettings(root) {
 
   async function loadExtras() {
     launchAtLogin = await api.getLaunchAtLogin().catch(() => false);
-    // Only wireless devices answer
-    const results = await Promise.all(state.get("connectedDevices").map(({ product_id: pid }) =>
-      api.getBattery(pid).then((battery) => [pid, battery], () => null)));
-    batteries = Object.fromEntries(results.filter(Boolean));
     render();
   }
 

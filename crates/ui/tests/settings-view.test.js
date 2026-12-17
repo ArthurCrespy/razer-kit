@@ -12,6 +12,13 @@ function open() {
   return root.innerHTML;
 }
 
+test("a known device shows its serial number and its version when they were read", () => {
+  state.set("knownDeviceStates", [{ pid: 1, name: "Razer Keys", serial: "PM<1>", firmware: "1.2", last_seen: "" }]);
+  assert.match(open(), /Keys <span class="app-path">PM&lt;1&gt; v1\.2<\/span>/);
+  state.set("knownDeviceStates", [{ pid: 1, name: "Razer Keys", serial: null, firmware: null, last_seen: "" }]);
+  assert.match(open(), /Keys <span class="app-path"><\/span>/);
+});
+
 test("the macOS permission has the name shown in System Settings", () => {
   state.set("appInfo", { os: "macos" });
   state.set("accessibilityGranted", false);
