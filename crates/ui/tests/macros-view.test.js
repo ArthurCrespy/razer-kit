@@ -22,16 +22,15 @@ const isDisabled = (html, action) => new RegExp(`data-action="${action}"[^>]* di
 test("the cards and tools follow what the macro holds", () => {
   const none = open([]);
   assert.match(none, /data-action="new"/);
-  assert.doesNotMatch(none, /aria-label="(Selected event|Settings)"/);
-  assert.ok(isDisabled(none, "record"));
+  assert.doesNotMatch(none, /aria-label="(Selected event|Macro details)"/);
 
   const empty = open([{ id: "m", name: "Empty", events: [] }]);
-  assert.match(empty, /aria-label="Settings"/);
-  assert.doesNotMatch(empty, /aria-label="(Sequence|Selected event)"/);
+  assert.match(empty, /aria-label="Macro details"/);
+  assert.doesNotMatch(empty, /aria-label="(Events|Selected event)"/);
   assert.ok(!isDisabled(empty, "record") && isDisabled(empty, "test"));
 
   const filled = open([{ id: "m", name: "Wait", events: [{ type: "delay", ms: 50 }] }]);
-  assert.match(filled, /aria-label="Sequence"/);
+  assert.match(filled, /aria-label="Events"/);
   assert.match(filled, /aria-label="Selected event"/);
   assert.ok(!isDisabled(filled, "test"));
 });
