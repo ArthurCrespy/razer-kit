@@ -13,6 +13,7 @@ use razer_kit_core::features::mapping::{KeyCode, KeyMapping};
 use razer_kit_core::hid::packet_log::{Channel, HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::links::Link;
+use razer_kit_core::profile::storage::remove_device;
 use razer_kit_core::profile::transfer::{
     export_all_to_zip, export_profile_to, import_profile_from,
 };
@@ -1228,13 +1229,36 @@ pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> 
         .collect()
 }
 
+/// Deletes the state of a device and what every profile holds for it
 /// Refused for a connected device, which would be stored again by its next change without its keyboard layout
 #[tauri::command(async)]
-pub fn delete_device_state(state: State<'_, AppState>, pid: u16) -> Result<(), String> {
+pub fn delete_device(app: AppHandle, state: State<'_, AppState>, pid: u16) -> Result<(), String> {
     let devices = state.device_manager.scan().map_err(|e| e.to_string())?;
     if devices.iter().any(|d| d.product_id == pid) {
         return Err("Unplug the device before deleting it".to_string());
     }
+    let active_id = state
+        .settings
+        .lock()
+        .map_err(|e| e.to_string())?
+        .active_profile_id;
+    let active = {
+        let mut profiles = state.profiles.lock().map_err(|e| e.to_string())?;
+        let enrolled = |p: &Profile| Some(p.id) == active_id && p.devices.contains_key(&pid);
+        let active = profiles.iter().position(enrolled);
+        remove_device(&mut profiles, pid).map_err(|e| e.to_string())?;
+        active.map(|index| profiles[index].clone())
+    };
+
+    // Its mappings ran for every keyboard
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if let Some(profile) = &active {
+        restart_remapper(&state, profile);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = active;
+    crate::tray::refresh(&app);
+
     let mut store = state.device_states.lock().map_err(|e| e.to_string())?;
     if !store.remove(pid) {
         return Err(format!("Unknown device 0x{pid:04X}"));

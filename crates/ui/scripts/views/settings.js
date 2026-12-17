@@ -3,7 +3,7 @@ import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
 import { connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml } from "../components/rows.js";
 import { wordmarkHtml } from "../components/wordmark.js";
-import { connectedDevice, deviceName } from "../session.js";
+import { connectedDevice, deviceName, removeDevice } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
@@ -205,13 +205,11 @@ export function mountSettings(root) {
       const pid = Number(el.dataset.value);
       const ok = await confirmDialog({
         title: "Remove device",
-        message: `Forget ${deviceName(pid)}? Your profiles keep its lighting and mappings.`,
+        message: `Remove ${deviceName(pid)}? Its lighting, mappings and macros are deleted from every profile.`,
         confirmLabel: "Remove device",
         danger: true,
       });
-      if (!ok) return;
-      await api.deleteDeviceState(pid);
-      state.set("knownDeviceStates", state.get("knownDeviceStates").filter((d) => d.pid !== pid));
+      if (ok) await removeDevice(pid);
     }),
     theme: guard((el) => update({ theme: el.dataset.value })),
     "open-accessibility": guard(() => api.openAccessibilitySettings()),

@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 
 import { draftButtonsHtml, editorActions, remapErrorHtml } from "../scripts/components/page-header.js";
 import {
-  draft, editBrightness, editLighting, editRemap, followBrightnessKeys, isKeyboard, listedPids, reloadDraft,
+  draft, editBrightness, editLighting, editRemap, followBrightnessKeys, isKeyboard, listedPids, reloadDraft, removeDevice,
   saveToDevice, unreachableKeys,
 } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
@@ -142,6 +142,17 @@ test("the unplugged devices of the active profile stay listed, after the connect
   assert.deepEqual(listedPids(), [3, 1]);
   state.set("selectedPid", 4);
   assert.deepEqual(listedPids(), [3, 1, 4]);
+});
+
+test("removing the device being edited drops its edits and selects a connected one", async () => {
+  state.set("connectedDevices", [{ product_id: 3 }]);
+  state.set("knownDeviceStates", [{ pid: PID }, { pid: 3 }]);
+  editBrightness(10);
+  await removeDevice(PID);
+  assert.deepEqual(sent[0], ["delete_device", { pid: PID }]);
+  assert.deepEqual(state.get("knownDeviceStates"), [{ pid: 3 }]);
+  assert.deepEqual([state.get("selectedPid"), draft.get().pid, draft.isDirty()], [3, 3, false]);
+  state.set("knownDeviceStates", []);
 });
 
 test("an unplugged mouse is still a mouse", () => {

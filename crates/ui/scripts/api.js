@@ -22,7 +22,7 @@ export const api = {
 
   getDevices: () => invoke("get_connected_devices"),
   getAllDeviceStates: () => invoke("get_all_device_states"),
-  deleteDeviceState: (pid) => invoke("delete_device_state", { pid }),
+  deleteDevice: (pid) => invoke("delete_device", { pid }),
   setKeyboardLayout:(pid, layout) => invoke("set_keyboard_layout", { pid, layout }),
   getBattery:(pid) => invoke("get_battery", { pid }),
   setLighting: (pid, lighting, persistent = true) => invoke("set_lighting", { pid, lighting, persistent }),

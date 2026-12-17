@@ -180,6 +180,18 @@ export async function selectDevice(pid) {
   return true;
 }
 
+// Forget an unplugged device, in every profile too. Its unsaved edits go with it
+export async function removeDevice(pid) {
+  await api.deleteDevice(pid);
+  state.set("knownDeviceStates", state.get("knownDeviceStates").filter((d) => d.pid !== pid));
+  await refreshProfiles();
+  await refreshRemapError();
+  if (pid !== currentPid()) return;
+  state.set("editingProfileId", null);
+  state.set("selectedPid", state.get("connectedDevices")[0]?.product_id ?? null);
+  reloadDraft();
+}
+
 // Open a profile's device in the editor without applying the profile
 export async function editProfile(profileId, pid) {
   if (!(await confirmDiscard())) return false;

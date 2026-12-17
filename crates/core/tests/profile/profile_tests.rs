@@ -300,6 +300,28 @@ fn import_invalid_json_is_a_clear_error() {
 }
 
 #[test]
+fn a_removed_device_leaves_every_profile_and_nothing_else_does() {
+    let _home = TempHome::new("remove-device");
+    let mut both = Profile::new("Both");
+    let mut other = Profile::new("Other");
+    both.devices.insert(1, sample_device_profile(1));
+    both.devices.insert(2, sample_device_profile(2));
+    other.devices.insert(2, sample_device_profile(2));
+    let mut profiles = [both, other];
+    for profile in &profiles {
+        storage::save_profile(profile).unwrap();
+    }
+
+    storage::remove_device(&mut profiles, 2).unwrap();
+
+    for (profile, left) in profiles.iter().zip([vec![1], vec![]]) {
+        let stored = storage::load_profile(profile.id).unwrap();
+        assert_eq!(profile.devices.keys().copied().collect::<Vec<_>>(), left);
+        assert_eq!(stored.devices.keys().copied().collect::<Vec<_>>(), left);
+    }
+}
+
+#[test]
 fn export_all_to_zip_has_one_unique_file_per_profile() {
     let home = TempHome::new("zip");
     let mut a = Profile::new("Gaming");

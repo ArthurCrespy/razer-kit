@@ -50,6 +50,17 @@ pub fn load_all_profiles() -> Result<Vec<Profile>, RazerError> {
     Ok(out)
 }
 
+/// Removes a device from every profile that holds it, on disk too
+pub fn remove_device(profiles: &mut [Profile], pid: u16) -> Result<(), RazerError> {
+    for profile in profiles {
+        if profile.devices.remove(&pid).is_some() {
+            profile.touch();
+            save_profile(profile)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn delete_profile(id: Uuid) -> Result<(), RazerError> {
     let path = profile_file(id)?;
     if path.exists() {
