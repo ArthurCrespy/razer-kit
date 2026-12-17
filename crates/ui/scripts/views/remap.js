@@ -132,7 +132,7 @@ export function mountRemap(root) {
         </div>
       </section>
       ${settings ? `
-        <section class="rk-card app-card-settings app-editor-settings" aria-label="Settings">
+        <section class="rk-card app-card-settings" aria-label="Settings">
           <h2 class="rk-card-title">Settings</h2>
           <div class="app-action-row">${settings}</div>
         </section>` : ""}
