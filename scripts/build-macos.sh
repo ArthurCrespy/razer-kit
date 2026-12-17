@@ -71,15 +71,6 @@ fi
 info "Ensuring Rust targets for universal binary..."
 rustup target add x86_64-apple-darwin aarch64-apple-darwin
 
-if ! command -v create-dmg &>/dev/null; then
-    info "create-dmg not found — installing via Homebrew..."
-    if ! command -v brew &>/dev/null; then
-        error "Homebrew not found. Install from https://brew.sh or install create-dmg manually."
-        exit 1
-    fi
-    brew install create-dmg
-fi
-
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
