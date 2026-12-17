@@ -7,7 +7,7 @@ import { wordmarkHtml } from "./components/wordmark.js";
 import { icon } from "./icons.js";
 import {
   activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, followBrightnessKeys, isKeyboard,
-  knownState, refreshProfiles, refreshRemapError, selectDevice, storeProfile, syncDraft, syncSelection,
+  knownState, listedPids, refreshProfiles, refreshRemapError, selectDevice, storeProfile, syncDraft, syncSelection,
 } from "./session.js";
 import { state } from "./state.js";
 import { esc, onAction, setHtml } from "./utils/dom.js";
@@ -36,9 +36,7 @@ function navItemHtml(id) {
 
 function devicesHtml() {
   const selected = currentPid();
-  const pids = state.get("connectedDevices").map((d) => d.product_id);
-  // A profile can be edited while its device is unplugged
-  if (selected != null && !pids.includes(selected)) pids.push(selected);
+  const pids = listedPids();
   if (!pids.length) {
     return `<button type="button" class="rk-device rk-device-empty" data-action="navigate" data-value="lighting">${icon("plus")}Plug in a device</button>`;
   }
@@ -47,7 +45,7 @@ function devicesHtml() {
     <button type="button" class="rk-device ${pid === selected ? "" : "app-device-idle"}" data-action="device" data-value="${pid}" data-focus="device-${pid}"${pid === selected ? ` aria-current="${current}"` : ""}>
       ${icon(isKeyboard(pid) ? "keyboard" : "mouse")}
       <span class="app-grow">${esc(deviceName(pid))}</span>
-      ${connectedDevice(pid) ? '<span class="rk-dot" role="img" aria-label="Connected"></span>' : '<span class="app-muted">Unplugged</span>'}
+      ${connectedDevice(pid) ? '<span class="rk-dot" role="img" aria-label="Connected"></span>' : '<span class="rk-dot app-dot-off" role="img" aria-label="Unplugged"></span>'}
     </button>
   `).join("");
 }

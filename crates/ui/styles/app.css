@@ -13,6 +13,7 @@ b { font-weight: 600; }
 .rk-device { background: var(--surface); font-weight: 500; }
 .rk-device-empty { border: 1px dashed var(--border-control); background: transparent; font-weight: 400; }
 .app-device-idle { background: transparent; box-shadow: none; color: var(--ink-secondary); }
+.app-dot-off { background: color-mix(in srgb, var(--ink-muted) 40%, transparent); }
 .app-sidebar .rk-sticker { text-align: left; cursor: pointer; }
 .app-profile-picker { width: 100%; }
 .app-picker-text { flex: 1; min-width: 0; line-height: 18px; overflow: hidden; text-align: left; text-overflow: ellipsis; }

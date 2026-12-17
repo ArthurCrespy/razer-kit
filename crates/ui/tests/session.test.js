@@ -3,7 +3,8 @@ import { beforeEach, test } from "node:test";
 
 import { draftButtonsHtml, editorActions, remapErrorHtml } from "../scripts/components/page-header.js";
 import {
-  draft, editBrightness, editLighting, editRemap, followBrightnessKeys, isKeyboard, reloadDraft, saveToDevice, unreachableKeys,
+  draft, editBrightness, editLighting, editRemap, followBrightnessKeys, isKeyboard, listedPids, reloadDraft,
+  saveToDevice, unreachableKeys,
 } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { controlsToLighting, profileToControls } from "../scripts/utils/lighting.js";
@@ -132,6 +133,15 @@ test("a mapping of a profile that is not active does not run", async () => {
   editRemap({ key_mappings: [mapping] });
   await settle();
   assert.deepEqual(sent, []);
+});
+
+test("the unplugged devices of the active profile stay listed, after the connected ones", () => {
+  state.set("connectedDevices", [{ product_id: 3 }]);
+  state.set("profiles", [{ id: "a", devices: { 1: stored, 3: stored } }, { id: "b", devices: { 4: stored } }]);
+  state.set("selectedPid", null);
+  assert.deepEqual(listedPids(), [3, 1]);
+  state.set("selectedPid", 4);
+  assert.deepEqual(listedPids(), [3, 1, 4]);
 });
 
 test("an unplugged mouse is still a mouse", () => {

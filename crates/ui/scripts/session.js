@@ -33,6 +33,13 @@ export const currentPid = () => state.get("selectedPid");
 export const isKeyboard = (pid) =>
   ((connectedDevice(pid) ?? knownState(pid))?.device_type ?? "keyboard").toLowerCase() === "keyboard";
 
+// The connected devices first, then the unplugged ones of the active profile and the one being edited
+export function listedPids() {
+  const enrolled = Object.keys(activeProfile()?.devices ?? {}).map(Number);
+  const selected = currentPid() == null ? [] : [currentPid()];
+  return [...new Set([...state.get("connectedDevices").map((d) => d.product_id), ...enrolled, ...selected])];
+}
+
 // Keys whose presses the app never sees. rdev does not report Menu on Linux
 export const unreachableKeys = (pid) =>
   [...(knownState(pid)?.firmware_keys ?? []), ...(state.get("appInfo")?.os === "linux" ? ["ContextMenu"] : [])];
