@@ -41,3 +41,23 @@ test("the selected event shows its key", () => {
   assert.match(card("key_down"), /<span class="rk-keychip">C<\/span> <span>pressed</);
   assert.match(card("key_up"), /<span class="rk-keychip app-chip-plain">C<\/span> <span>released</);
 });
+
+test("typing a delay applies it without a render, which would lose the next click", () => {
+  open([{ id: "m", name: "Wait", events: [{ type: "delay", ms: 50 }] }]);
+  const listeners = {};
+  const button = { setAttribute() {} };
+  let renders = 0;
+  const root = {
+    set innerHTML(_html) { renders += 1; },
+    contains: () => false,
+    addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
+    querySelector: (selector) => (selector.startsWith("[data-") ? button : null),
+  };
+  const view = mountMacros(root);
+  const target = { dataset: { input: "ms" }, value: "120" };
+  for (const type of ["input", "change"]) listeners[type]?.forEach((listener) => listener({ target }));
+  assert.deepEqual(draft.get().macros[0].events, [{ type: "delay", ms: 120 }]);
+  assert.equal(button.textContent, "120 ms");
+  assert.equal(renders, 1);
+  view.destroy();
+});

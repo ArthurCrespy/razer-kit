@@ -1,6 +1,8 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog, promptDialog } from "../components/dialog.js";
-import { draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml } from "../components/page-header.js";
+import {
+  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
+} from "../components/page-header.js";
 import { icon } from "../icons.js";
 import { currentProfile, draft, editRemap } from "../session.js";
 import { state } from "../state.js";
@@ -24,6 +26,7 @@ export function mountMacros(root) {
   let selectedId = draft.get().macros[0]?.id ?? null;
   let eventIndex = 0;
   let recording = false;
+  let typing = false;
 
   const macros = () => draft.get().macros;
   const current = () => macros().find((m) => m.id === selectedId) ?? null;
@@ -258,14 +261,28 @@ export function mountMacros(root) {
     },
   });
 
-  root.addEventListener("change", (event) => {
-    if (event.target.dataset.input !== "ms") return;
-    const ms = Math.max(0, Math.round(Number(event.target.value)) || 0);
-    updateMacro({ events: current().events.map((e, i) => (i === eventIndex ? { ...e, ms } : e)) });
+  const readMs = (input) => Math.max(0, Math.round(Number(input.value)) || 0);
+
+  // Applied without a render, which would drop the click that ends the typing
+  root.addEventListener("input", ({ target }) => {
+    if (target.dataset.input !== "ms") return;
+    const event = { type: "delay", ms: readMs(target) };
+    typing = true;
+    updateMacro({ events: current().events.map((e, i) => (i === eventIndex ? event : e)) });
+    typing = false;
+    const { label, aria } = eventText(event);
+    const button = root.querySelector(`[data-focus="event-${eventIndex}"]`);
+    button.textContent = label;
+    button.setAttribute("aria-label", aria);
+    syncDraftButtons(root);
+  });
+
+  root.addEventListener("change", ({ target }) => {
+    if (target.dataset.input === "ms") target.value = readMs(target);
   });
 
   const unsubscribe = draft.subscribe(() => {
-    if (!draft.get()) return;
+    if (typing || !draft.get()) return;
     if (!current()) {
       selectedId = macros()[0]?.id ?? null;
       eventIndex = 0;
