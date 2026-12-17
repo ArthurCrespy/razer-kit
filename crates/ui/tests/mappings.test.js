@@ -83,7 +83,7 @@ test("actions survive a round trip through the editor", () => {
 
 test("actions are summed up in plain words", () => {
   const macros = [{ id: "id", name: "Git push" }];
-  assert.equal(actionSummary({ shortcut: ["ControlLeft", "KeyC"] }, macros), "Ctrl + C");
+  assert.equal(actionSummary({ shortcut: ["ControlLeft", "KeyC"] }, macros), "Left Ctrl + C");
   assert.equal(actionSummary({ launch_app: "/Applications/Terminal.app" }, macros), "Terminal");
   assert.equal(actionSummary({ run_macro: "id" }, macros), "Git push");
   assert.equal(actionSummary({ run_macro: "gone" }, macros), "Missing macro");
