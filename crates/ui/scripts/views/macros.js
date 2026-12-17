@@ -4,6 +4,7 @@ import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { makeReorderable } from "../components/reorder.js";
+import { factsHtml } from "../components/rows.js";
 import { icon } from "../icons.js";
 import { currentProfile, draft, editRemap } from "../session.js";
 import { state } from "../state.js";
@@ -23,9 +24,14 @@ const swallow = (event) => {
 
 const layerName = (mapping) => (mapping.layer === "standard" ? "Standard" : "Hypershift");
 
-function assignedText([mapping, ...others]) {
-  if (!mapping) return "Not assigned";
-  return others.length ? "Multiple keys" : `${keyLabel(mapping.source)} on ${layerName(mapping)}`;
+const CARD_KEYS = 5;
+
+function assignedKeys(mappings, holdKey) {
+  if (mappings.length > 1) return `${mappings.length} keys`;
+  const [mapping] = mappings;
+  if (!mapping) return "";
+  const hold = holdKey ? keyLabel(holdKey) : "Hypershift";
+  return `${mapping.layer === "standard" ? "" : `${hold} + `}${keyLabel(mapping.source)}`;
 }
 
 function assignedHtml([mapping, ...others]) {
@@ -63,17 +69,16 @@ export function mountMacros(root) {
 
   function cardHtml(macro) {
     const keys = macro.events.filter((e) => e.type === "key_down");
-    const count = macro.events.length;
+    const more = keys.length - CARD_KEYS;
+    const assigned = assignedKeys(mappingsOf(macro.id), draft.get().hypershift_key);
     return `
       <button type="button" class="rk-profile app-profile app-macro" data-action="select" data-value="${esc(macro.id)}" data-focus="macro-${esc(macro.id)}" ${pressed(macro.id === selectedId)}>
         <span class="app-macro-keys">
-          ${keys.length ? keys.slice(0, 12).map((e) => `<span class="rk-keychip app-chip-plain">${esc(keyLabel(e.key))}</span>`).join("") : icon("macros", 20)}
+          ${keys.length ? keys.slice(0, CARD_KEYS).map((e) => `<span class="rk-keychip app-chip-plain">${esc(keyLabel(e.key))}</span>`).join("") : icon("macros", 20)}
+          ${more > 0 ? `<span class="app-macro-more">+${more}</span>` : ""}
         </span>
         <span class="app-profile-name"><b>${esc(macro.name)}</b></span>
-        <span class="app-profile-facts">
-          <span>${count} event${count === 1 ? "" : "s"}</span>
-          <span>${esc(assignedText(mappingsOf(macro.id)))}</span>
-        </span>
+        ${factsHtml([["Key", assigned], ["Events", macro.events.length]])}
       </button>
     `;
   }
@@ -110,7 +115,7 @@ export function mountMacros(root) {
         <span class="app-grow"></span>
         <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="-1" data-focus="move-left"${eventIndex === 0 ? " disabled" : ""}>Move left</button>
         <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="1" data-focus="move-right"${eventIndex === events.length - 1 ? " disabled" : ""}>Move right</button>
-        <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove-event">Remove</button>
+        <button type="button" class="rk-btn rk-btn-sm rk-btn-danger-outline" data-action="remove-event">Remove</button>
       </div>
     `;
   }
