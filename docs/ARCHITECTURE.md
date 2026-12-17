@@ -24,6 +24,7 @@ razer-kit is a [Tauri](https://v2.tauri.app) app in three layers:
 - `commands.rs`: the commands the UI can call, and the shared `AppState`.
 - `animator.rs`: streams the effects that the firmware cannot play at a chosen speed.
 - `brightness.rs`: tells the brightness changes made with the keys of a device from the ones the app sends.
+- `launch_at_login.rs`: registers the app with `SMAppService` on macOS, and with the Tauri plugin elsewhere.
 - `release.rs`: leaves the devices in their saved state when the app quits.
 - `tray.rs`: the menu bar icon and its menu.
 
