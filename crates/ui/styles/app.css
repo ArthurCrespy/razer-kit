@@ -95,14 +95,19 @@ b { font-weight: 600; }
 .rk-list { min-width: 0; }
 
 /* Macros */
-.app-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-16); }
-.app-list-card { flex: 1 1 240px; gap: var(--space-4); padding: var(--space-10); }
-.app-detail { flex: 999 1 460px; min-width: 0; gap: 18px; }
-.app-list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
-.app-macro-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); }
-.app-name { font-size: 15px; font-weight: 600; }
-.app-event-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding-top: var(--space-14); border-top: 1px solid var(--divider); color: var(--ink-secondary); }
-.app-event-bar > b { color: var(--ink); }
+.app-sequence { display: flex; flex-wrap: wrap; gap: var(--space-6); max-height: calc(5 * var(--size-key) + 4 * var(--space-6)); margin: calc(-1 * var(--space-4)); padding: var(--space-4); overflow-y: auto; }
+.app-sequence .rk-event { box-sizing: border-box; height: var(--size-key); }
+.app-sequence .rk-event-delay { border-color: var(--border-control); color: var(--ink-secondary); }
+.app-sequence .rk-event[aria-current="true"] { outline: 0; border-color: var(--surface); background: var(--key-selected); color: var(--key-selected-legend); }
+.app-sequence .rk-event:focus-visible { outline: 2px solid var(--led-mint); outline-offset: 2px; }
+.app-macro, .app-sequence button.rk-event { cursor: grab; user-select: none; -webkit-user-select: none; }
+.app-dragged { opacity: 0.6; }
+.app-dragging, .app-dragging .app-macro, .app-dragging .app-sequence button.rk-event { cursor: grabbing; }
+.app-macro-keys { display: flex; align-items: center; gap: var(--space-4); height: 26px; overflow: hidden; color: var(--ink-secondary); }
+.app-macro-keys .rk-keychip { flex: none; }
+.app-sequence-head { flex-wrap: nowrap; min-height: var(--size-control-sm); }
+.app-macro-event { min-height: var(--size-control-sm); color: var(--ink-secondary); }
+.app-test { display: block; width: 100%; height: 96px; padding: var(--space-10) var(--space-12); line-height: 20px; resize: vertical; }
 .app-ms { width: 88px; height: var(--size-control-sm); }
 .rk-event { cursor: pointer; }
 .rk-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
