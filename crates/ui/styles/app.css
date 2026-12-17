@@ -84,7 +84,8 @@ b { font-weight: 600; }
 .app-key-hold { --led: var(--led-mint); }
 .app-hold-picker { width: 150px; }
 .rk-tile:disabled { opacity: 0.45; cursor: not-allowed; }
-.app-editor-head { min-height: 24px; }
+.app-editor-head { height: 18px; flex-wrap: nowrap; }
+.app-editor-settings { min-height: 218px; }
 .app-action-row { display: flex; align-items: center; gap: var(--space-10); min-height: var(--size-control-lg); color: var(--ink-secondary); }
 .app-action-row > span { flex: 0 0 56px; }
 .app-action-row > .rk-btn:last-child { flex: none; width: 84px; }
