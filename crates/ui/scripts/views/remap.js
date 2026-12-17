@@ -10,7 +10,7 @@ import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { captureKeys, keyLabel, toKeyCode } from "../utils/keys.js";
 import {
-  ACTION_TYPES, actionKind, actionSummary, buildAction, findMapping, layerMappings, readAction, setMapping,
+  ACTION_TYPES, actionKind, actionSummary, buildAction, findMapping, holdKeyPatch, layerMappings, readAction, setMapping,
 } from "../utils/mappings.js";
 
 const HOLD_KEYS = ["ControlRight", "AltGr", "ShiftRight", "MetaRight", "CapsLock", "Function"];
@@ -226,7 +226,7 @@ export function mountRemap(root) {
         label: "Hold",
         options: [["", "None"], ...keys.map((key) => [key, keyLabel(key)])],
         current,
-        onPick: (key) => editRemap({ hypershift_key: key || null }),
+        onPick: (key) => editRemap(holdKeyPatch(mappings(), key)),
       });
     },
     macro: (el) => openMenu(el, {

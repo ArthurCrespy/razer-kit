@@ -6,7 +6,7 @@ import { layoutRows, rowHtml } from "../scripts/components/deck.js";
 import { keyLabel, toKeyCode } from "../scripts/utils/keys.js";
 import { eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../scripts/utils/macros.js";
 import {
-  actionKind, actionSummary, buildAction, findMapping, layerMappings, readAction, setMapping,
+  actionKind, actionSummary, buildAction, findMapping, holdKeyPatch, layerMappings, readAction, setMapping,
 } from "../scripts/utils/mappings.js";
 
 const readLayout = (name) => JSON.parse(readFileSync(new URL(`../public/layouts/${name}.json`, import.meta.url), "utf8"));
@@ -101,6 +101,14 @@ test("the same key can be mapped once per layer", () => {
   assert.deepEqual(layerMappings(mappings, "standard"), []);
   assert.equal(layerMappings(mappings, "hypershift").length, 1);
   assert.deepEqual(setMapping(mappings, "standard", "KeyB", null), mappings);
+});
+
+test("choosing the Hypershift key clears its own mappings only", () => {
+  const on = (source, layer) => ({ source, layer, action: "disable" });
+  const kept = [on("KeyA", "standard"), on("KeyB", "hypershift")];
+  const mappings = [...kept, on("ControlRight", "standard"), on("ControlRight", "hypershift")];
+  assert.deepEqual(holdKeyPatch(mappings, "ControlRight"), { hypershift_key: "ControlRight", key_mappings: kept });
+  assert.deepEqual(holdKeyPatch(mappings, ""), { hypershift_key: null, key_mappings: mappings });
 });
 
 test("macro events can be inserted, moved and removed", () => {

@@ -54,3 +54,9 @@ export function setMapping(mappings, layer, source, action) {
   const mapping = { source, action, layer };
   return index < 0 ? [...mappings, mapping] : mappings.map((m, i) => (i === index ? mapping : m));
 }
+
+// Draft patch choosing the Hypershift key, or none. Its own mappings go away: a held key only opens the layer
+export const holdKeyPatch = (mappings, key) => ({
+  hypershift_key: key || null,
+  key_mappings: mappings.filter((m) => m.source !== key),
+});
