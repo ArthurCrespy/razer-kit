@@ -1262,7 +1262,11 @@ pub fn set_keyboard_layout(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn start_macro_recording(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    reduced_motion: bool,
+) -> Result<(), String> {
     let started = {
         let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
         // A session left running (e.g. the editor was closed mid-recording) is discarded instead of blocking every
@@ -1271,6 +1275,9 @@ pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Resu
         razer_kit_core::features::macros::MacroRecorder::start().map(|rec| *slot = Some(rec))
     };
     crate::tray::refresh(&app);
+    if started.is_ok() && !reduced_motion {
+        crate::tray::blink_while_recording(&app);
+    }
     started.map_err(|e| e.to_string())
 }
 

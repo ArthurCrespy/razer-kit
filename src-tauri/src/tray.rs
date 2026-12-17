@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
 use tauri::image::Image;
 use tauri::menu::{
     CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu,
@@ -62,6 +65,10 @@ impl TrayState {
         }
     }
 }
+
+/// The two frames of the blinking recording icon. Without its strip it is the drawing of `NoDevice`
+const RECORDING_FRAMES: [TrayState; 2] = [TrayState::NoDevice, TrayState::Recording];
+const BLINK_PERIOD: Duration = Duration::from_millis(500);
 
 /// `icon` with every pixel in `color`, transparency kept
 fn tint(icon: &Image<'_>, [r, g, b]: [u8; 3]) -> Image<'static> {
@@ -212,17 +219,54 @@ pub fn refresh(app: &AppHandle<Wry>) {
         Err(_) => (Vec::new(), "HID unavailable".to_string()),
     };
 
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let icon = TrayState::new(&devices, recording).icon();
-        if let Err(e) = tray.set_icon_templated(Some(icon)) {
-            log::warn!("tray: updating the icon failed: {e}");
-        }
-    }
+    set_icon(app, TrayState::new(&devices, recording));
     if let Err(e) = handles.status.set_text(label) {
         log::warn!("tray: updating the status label failed: {e}");
     }
     if let Err(e) = rebuild_profiles(app, &handles.profiles, &profile_entries(&profiles, active)) {
         log::warn!("tray: updating the profile list failed: {e}");
+    }
+}
+
+/// Blinks the recording icon until the recording ends or another one starts
+pub fn blink_while_recording(app: &AppHandle<Wry>) {
+    static SESSION: AtomicUsize = AtomicUsize::new(0);
+    let session = SESSION.fetch_add(1, Ordering::Relaxed) + 1;
+    let recording = move |app: &AppHandle<Wry>| {
+        SESSION.load(Ordering::Relaxed) == session
+            && app
+                .state::<AppState>()
+                .macro_recorder
+                .lock()
+                .unwrap()
+                .is_some()
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for frame in RECORDING_FRAMES.into_iter().cycle() {
+            std::thread::sleep(BLINK_PERIOD);
+            if !recording(&app) {
+                break;
+            }
+            let handle = app.clone();
+            // Recordings also end on the main thread, so no frame can land after the icon that follows them
+            let sent = app.run_on_main_thread(move || {
+                if recording(&handle) {
+                    set_icon(&handle, frame);
+                }
+            });
+            if sent.is_err() {
+                break;
+            }
+        }
+    });
+}
+
+fn set_icon(app: &AppHandle<Wry>, state: TrayState) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Err(e) = tray.set_icon_templated(Some(state.icon())) {
+            log::warn!("tray: updating the icon failed: {e}");
+        }
     }
 }
 

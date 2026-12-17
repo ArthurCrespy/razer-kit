@@ -49,7 +49,9 @@ export const api = {
   revealConfigDir: () => invoke("reveal_config_dir"),
   getHidLog: (channel) => invoke("get_hid_log", { channel }),
 
-  startMacroRecording: () => invoke("start_macro_recording"),
+  startMacroRecording: () => invoke("start_macro_recording", {
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  }),
   stopMacroRecording: () => invoke("stop_macro_recording"),
   playMacro: (macroDef) => invoke("play_macro", { macroDef }),
   pickApplication: () => invoke("pick_application"),
