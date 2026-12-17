@@ -73,9 +73,10 @@ export function mountMacros(root) {
       <div class="app-control">
         <div class="app-inline app-sequence-head">
           <h3 class="rk-overline app-overline">Sequence</h3>
-          <span class="app-grow"></span>
-          <label class="app-inline">Fixed delay <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${fixedMs}" data-input="fixed-ms" data-focus="fixed-ms"${recording ? " disabled" : ""}> ms</label>
-          <button type="button" class="rk-btn rk-btn-sm" data-action="normalize" data-focus="normalize"${recording || isNormalized(events) ? " disabled" : ""}>Normalize</button>
+          ${recording ? "" : `
+            <span class="app-grow"></span>
+            <label class="app-inline">Fixed delay <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${fixedMs}" data-input="fixed-ms" data-focus="fixed-ms"> ms</label>
+            <button type="button" class="rk-btn rk-btn-sm" data-action="normalize" data-focus="normalize"${isNormalized(events) ? " disabled" : ""}>Normalize</button>`}
         </div>
         <div class="app-sequence" role="group" aria-label="Events">
           ${events.map(eventHtml).join("")}

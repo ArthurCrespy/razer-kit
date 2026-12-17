@@ -71,3 +71,33 @@ test("Normalize is only offered when it would change the sequence", () => {
   assert.ok(!isDisabled(open(macro(30)), "normalize"));
   assert.ok(isDisabled(open(macro(0)), "normalize"));
 });
+
+test("the fixed delay is hidden while recording", async () => {
+  open([{ id: "m", name: "Type", events: [{ type: "key_down", key: "KeyA" }] }]);
+  Object.assign(window, {
+    __TAURI__: { core: { invoke: async () => ({ events: [] }) } },
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  let click;
+  const root = {
+    innerHTML: "",
+    contains: () => true,
+    addEventListener: (type, listener) => { if (type === "click") click = listener; },
+    querySelector: () => null,
+  };
+  globalThis.document = { activeElement: { closest: () => null } };
+  const record = { dataset: { action: "record" } };
+  const press = async () => {
+    click({ target: { closest: () => record }, preventDefault() {} });
+    await new Promise(setImmediate);
+  };
+  const view = mountMacros(root);
+  assert.match(root.innerHTML, /data-action="normalize"/);
+  await press();
+  assert.match(root.innerHTML, /Press any keys/);
+  assert.doesNotMatch(root.innerHTML, /fixed-ms|data-action="normalize"/);
+  await press();
+  assert.match(root.innerHTML, /data-action="normalize"/);
+  view.destroy();
+});
