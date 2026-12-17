@@ -72,6 +72,26 @@ test("Normalize is only offered when it would change the sequence", () => {
   assert.ok(isDisabled(open(macro(0)), "normalize"));
 });
 
+test("Test shows a text area and focuses it before the macro plays", () => {
+  open([{ id: "m", name: "Type", events: [{ type: "key_down", key: "KeyA" }] }]);
+  const calls = [];
+  window.__TAURI__ = { core: { invoke: async (command) => { calls.push(command); } } };
+  let click;
+  const root = {
+    innerHTML: "",
+    contains: () => true,
+    addEventListener: (type, listener) => { if (type === "click") click = listener; },
+    querySelector: (selector) => (selector === '[data-input="test"]' ? { focus: () => calls.push("focus") } : null),
+  };
+  globalThis.document = { activeElement: { closest: () => null } };
+  const view = mountMacros(root);
+  assert.doesNotMatch(root.innerHTML, /<textarea/);
+  click({ target: { closest: () => ({ dataset: { action: "test" } }) }, preventDefault() {} });
+  assert.match(root.innerHTML, /<textarea/);
+  assert.deepEqual(calls, ["focus", "play_macro"]);
+  view.destroy();
+});
+
 test("the fixed delay is hidden while recording", async () => {
   open([{ id: "m", name: "Type", events: [{ type: "key_down", key: "KeyA" }] }]);
   Object.assign(window, {

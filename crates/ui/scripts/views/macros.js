@@ -31,6 +31,8 @@ export function mountMacros(root) {
   let recording = false;
   let typing = false;
   let fixedMs = DEFAULT_DELAY_MS;
+  let testedId = null;
+  let testText = "";
 
   const macros = () => draft.get().macros;
   const current = () => macros().find((m) => m.id === selectedId) ?? null;
@@ -105,6 +107,16 @@ export function mountMacros(root) {
     `;
   }
 
+  function testHtml(macro) {
+    if (testedId !== macro.id || !macro.events.length || recording) return "";
+    return `
+      <label class="app-control">
+        <span class="rk-overline app-overline">Test</span>
+        <textarea class="rk-input app-test" data-input="test" data-focus="test-text" spellcheck="false" autocorrect="off" autocapitalize="off">${esc(testText)}</textarea>
+      </label>
+    `;
+  }
+
   function detailsHtml(macro) {
     const { events } = macro;
     const locked = recording ? " disabled" : "";
@@ -127,6 +139,7 @@ export function mountMacros(root) {
         </div>
         ${sequenceHtml(events)}
         ${selectedEventHtml(events)}
+        ${testHtml(macro)}
         <div class="app-file">
           ${icon("remap", 14)}
           ${mapping
@@ -259,7 +272,16 @@ export function mountMacros(root) {
       eventIndex = Math.max(0, next.indexOf(events[eventIndex]));
       updateMacro({ events: next });
     },
-    test: () => api.playMacro(current()).catch(reportError),
+    // The macro types in whatever has the focus
+    test: () => {
+      if (testedId !== selectedId) {
+        testedId = selectedId;
+        testText = "";
+        render();
+      }
+      root.querySelector('[data-input="test"]').focus();
+      api.playMacro(current()).catch(reportError);
+    },
     duplicate: () => add({ ...current(), id: newId(), name: `${current().name} copy` }),
     delete: remove,
     event: (el) => {
@@ -297,6 +319,7 @@ export function mountMacros(root) {
 
   // Applied without a render, which would drop the click that ends the typing
   root.addEventListener("input", ({ target }) => {
+    if (target.dataset.input === "test") testText = target.value;
     if (target.dataset.input === "fixed-ms") {
       fixedMs = readMs(target);
       syncNormalize();
