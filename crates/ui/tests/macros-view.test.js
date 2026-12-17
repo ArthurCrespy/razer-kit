@@ -27,10 +27,18 @@ test("the cards and tools follow what the macro holds", () => {
 
   const empty = open([{ id: "m", name: "Empty", events: [] }]);
   assert.match(empty, /aria-label="Settings"/);
-  assert.doesNotMatch(empty, /aria-label="Selected event"/);
+  assert.doesNotMatch(empty, /aria-label="(Sequence|Selected event)"/);
   assert.ok(!isDisabled(empty, "record") && isDisabled(empty, "test"));
 
   const filled = open([{ id: "m", name: "Wait", events: [{ type: "delay", ms: 50 }] }]);
+  assert.match(filled, /aria-label="Sequence"/);
   assert.match(filled, /aria-label="Selected event"/);
   assert.ok(!isDisabled(filled, "test"));
+});
+
+test("the selected event shows its key", () => {
+  const card = (type) => open([{ id: "m", name: "Copy", events: [{ type, key: "KeyC" }] }])
+    .split('aria-label="Selected event"')[1].replace(/\s+/g, " ");
+  assert.match(card("key_down"), /<span class="rk-keychip">C<\/span> <span>pressed</);
+  assert.match(card("key_up"), /<span class="rk-keychip app-chip-plain">C<\/span> <span>released</);
 });

@@ -52,13 +52,15 @@ export function mountMacros(root) {
   }
 
   function sequenceHtml(events) {
+    if (!events.length && !recording) return "";
     return `
-      <div class="app-deck-fit">
-        <div class="rk-deck app-deck app-sequence" role="group" aria-label="Events">
+      <section class="rk-card app-card-tight" aria-label="Sequence">
+        <h2 class="rk-card-title">Sequence</h2>
+        <div class="app-sequence" role="group" aria-label="Events">
           ${events.map(eventHtml).join("")}
           ${recording ? '<span class="rk-event rk-event-delay" role="status">Press any keys</span>' : ""}
         </div>
-      </div>
+      </section>
     `;
   }
 
@@ -88,7 +90,8 @@ export function mountMacros(root) {
           <h2 class="rk-card-title">Event ${eventIndex + 1} of ${events.length}</h2>
           ${event.type === "delay"
             ? `<label class="app-inline">Wait <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${event.ms}" data-input="ms" data-focus="ms"> ms</label>`
-            : `<span>${esc(eventText(event).description)}</span>`}
+            : `<span class="rk-keychip${event.type === "key_down" ? "" : " app-chip-plain"}">${esc(keyLabel(event.key))}</span>
+              <span>${event.type === "key_down" ? "pressed" : "released"}</span>`}
           <span class="app-grow"></span>
           <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="-1" data-focus="move-left"${eventIndex === 0 ? " disabled" : ""}>Move left</button>
           <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="1" data-focus="move-right"${eventIndex === events.length - 1 ? " disabled" : ""}>Move right</button>
@@ -127,15 +130,15 @@ export function mountMacros(root) {
 
   // Keep the scroll of the sequence, and the selected event in sight
   function scrollSequence(top) {
-    const deck = root.querySelector(".app-sequence");
-    const event = deck?.querySelector('[aria-current="true"]');
+    const list = root.querySelector(".app-sequence");
+    const event = list?.querySelector('[aria-current="true"]');
     if (!event) return;
-    deck.scrollTop = top;
-    const margin = 14;
-    const view = deck.getBoundingClientRect();
+    list.scrollTop = top;
+    const margin = 4;
+    const view = list.getBoundingClientRect();
     const box = event.getBoundingClientRect();
-    if (box.bottom + margin > view.bottom) deck.scrollTop += box.bottom + margin - view.bottom;
-    if (box.top - margin < view.top) deck.scrollTop -= view.top - box.top + margin;
+    if (box.bottom + margin > view.bottom) list.scrollTop += box.bottom + margin - view.bottom;
+    if (box.top - margin < view.top) list.scrollTop -= view.top - box.top + margin;
   }
 
   function render() {
@@ -150,9 +153,9 @@ export function mountMacros(root) {
     setHtml(root, `
       ${pageHeaderHtml("Macros", draftButtonsHtml(), toolsHtml())}
       ${remapErrorHtml()}
-      <section class="rk-card app-hero" aria-label="Sequence">${sequenceHtml(events)}</section>
       <div class="app-stack">
         <section class="rk-card app-card-tight" aria-label="Macros">${tilesHtml()}</section>
+        ${sequenceHtml(events)}
         ${selectedEventHtml(events)}
         ${macro ? settingsHtml(macro) : ""}
       </div>

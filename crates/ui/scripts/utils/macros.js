@@ -3,13 +3,12 @@ import { keyLabel } from "./keys.js";
 export const DEFAULT_DELAY_MS = 50;
 
 export function eventText(event) {
-  if (event.type === "delay") return { label: `${event.ms} ms`, sign: "", description: `Wait ${event.ms} ms`, aria: `Delay ${event.ms} ms` };
+  if (event.type === "delay") return { label: `${event.ms} ms`, sign: "", aria: `Delay ${event.ms} ms` };
   const label = keyLabel(event.key);
   const down = event.type === "key_down";
   return {
     label,
     sign: down ? "↓" : "↑",
-    description: `${label} key ${down ? "pressed" : "released"}`,
     aria: `${label} key ${down ? "down" : "up"}`,
   };
 }
