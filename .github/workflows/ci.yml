@@ -107,11 +107,14 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src-tauri/target
+            target
           key: ${{ runner.os }}-cargo-build-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-build-
             ${{ runner.os }}-cargo-
+
+      - name: Drop the cached bundles
+        run: rm -rf target/release/bundle
 
       - name: Install Node dependencies
         run: npm install
@@ -165,11 +168,14 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src-tauri/target
+            target
           key: ${{ runner.os }}-cargo-build-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-build-
             ${{ runner.os }}-cargo-
+
+      - name: Drop the cached bundles
+        run: rm -rf target/universal-apple-darwin/release/bundle
 
       - name: Install Node dependencies
         run: npm install
