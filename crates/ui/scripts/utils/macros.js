@@ -17,10 +17,11 @@ export const insertEvent = (events, index, event) => [...events.slice(0, index),
 
 export const removeEvent = (events, index) => events.filter((_, i) => i !== index);
 
-export function moveEvent(events, index, step) {
+// Move an event of a macro, or a macro of the list
+export function moveItem(items, index, step) {
   const target = index + step;
-  if (target < 0 || target >= events.length) return events;
-  return insertEvent(removeEvent(events, index), target, events[index]);
+  if (target < 0 || target >= items.length) return items;
+  return insertEvent(removeEvent(items, index), target, items[index]);
 }
 
 // Replace the recorded pauses: none while a key is pressed then released, `ms` between a release and the next press

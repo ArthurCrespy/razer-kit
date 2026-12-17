@@ -11,7 +11,7 @@ import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { newId } from "../utils/id.js";
 import { keyLabel } from "../utils/keys.js";
 import {
-  DEFAULT_DELAY_MS, eventText, insertEvent, macroMappings, moveEvent, normalizeEvents, removeEvent,
+  DEFAULT_DELAY_MS, eventText, insertEvent, macroMappings, moveItem, normalizeEvents, removeEvent,
 } from "../utils/macros.js";
 import { openMapping } from "./remap.js";
 
@@ -62,10 +62,10 @@ export function mountMacros(root) {
     `<button type="button" class="rk-btn" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}New macro</button>`;
 
   function cardHtml(macro) {
-    const keys =macro.events.filter((e) => e.type === "key_down");
+    const keys = macro.events.filter((e) => e.type === "key_down");
     const count = macro.events.length;
     return `
-      <button type="button" class="rk-profile app-profile" data-action="select" data-value="${esc(macro.id)}" data-focus="macro-${esc(macro.id)}" ${pressed(macro.id === selectedId)}>
+      <button type="button" class="rk-profile app-profile app-macro" data-action="select" data-value="${esc(macro.id)}" data-focus="macro-${esc(macro.id)}" ${pressed(macro.id === selectedId)}>
         <span class="app-macro-keys">
           ${keys.length ? keys.slice(0, 12).map((e) => `<span class="rk-keychip app-chip-plain">${esc(keyLabel(e.key))}</span>`).join("") : icon("macros", 20)}
         </span>
@@ -129,7 +129,7 @@ export function mountMacros(root) {
     const { events } = macro;
     const locked = recording ? " disabled" : "";
     const assigned = mappingsOf(macro.id);
-    const tool =(action, label, glyph, danger = "") =>
+    const tool = (action, label, glyph, danger = "") =>
       `<button type="button" class="rk-icon-btn ${danger}" data-action="${action}" data-focus="${action}" aria-label="${label}"${locked}>${icon(glyph)}</button>`;
     return `
       <section class="rk-card" aria-label="Macro details">
@@ -298,7 +298,7 @@ export function mountMacros(root) {
       const step = Number(el.dataset.value);
       const from = eventIndex;
       eventIndex += step;
-      updateMacro({ events: moveEvent(current().events, from, step) });
+      updateMacro({ events: moveItem(current().events, from, step) });
     },
     "remove-event": () => {
       const events = removeEvent(current().events, eventIndex);
@@ -312,12 +312,19 @@ export function mountMacros(root) {
     enabled: () => !recording,
     onDrop: (from, to) => {
       eventIndex = to;
-      updateMacro({ events: moveEvent(current().events, from, to - from) });
+      updateMacro({ events: moveItem(current().events, from, to - from) });
     },
     onCancel: render,
   });
 
-  const readMs =(input) => Math.max(0, Math.round(Number(input.value)) || 0);
+  makeReorderable(root, {
+    item: ".app-macro",
+    enabled: () => !recording,
+    onDrop: (from, to) => editRemap({ macros: moveItem(macros(), from, to - from) }),
+    onCancel: render,
+  });
+
+  const readMs = (input) => Math.max(0, Math.round(Number(input.value)) || 0);
 
   const syncNormalize = () => {
     root.querySelector('[data-action="normalize"]').disabled = isNormalized(current().events);

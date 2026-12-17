@@ -84,6 +84,45 @@ test("Normalize is only offered when it would change the sequence", () => {
   assert.ok(isDisabled(open(macro(0)), "normalize"));
 });
 
+test("dragging a macro card reorders the macros of the profile", () => {
+  open(["a", "b", "c"].map((id) => ({ id, name: id, events: [] })));
+  const events = {};
+  window.addEventListener = (type, listener) => { events[type] = listener; };
+  window.removeEventListener = () => {};
+  globalThis.document = { activeElement: null, documentElement: { classList: { add() {}, remove() {} } } };
+  const list = { children: [], getBoundingClientRect: () => ({ top: 0, bottom: 100 }) };
+  list.insertBefore = (card, next) => {
+    list.children = list.children.filter((el) => el !== card);
+    list.children.splice(next ? list.children.indexOf(next) : list.children.length, 0, card);
+  };
+  list.children = [0, 1, 2].map(() => ({
+    parentElement: list,
+    isConnected: true,
+    classList: { add() {} },
+    closest: (selector) => (selector === ".app-macro" ? card(0) : null),
+    getBoundingClientRect() {
+      const left = list.children.indexOf(this) * 100;
+      return { left, right: left + 90, top: 0, bottom: 100 };
+    },
+  }));
+  const card = (i) => list.children[i];
+  const down = [];
+  const root = {
+    innerHTML: "",
+    contains: () => false,
+    addEventListener: (type, listener) => { if (type === "pointerdown") down.push(listener); },
+    querySelector: () => null,
+  };
+  const view = mountMacros(root);
+  const target = card(0);
+  down.forEach((listener) => listener({ target, button: 0, clientX: 40, clientY: 50 }));
+  events.pointermove({ clientX: 280, clientY: 50 });
+  events.pointerup();
+  assert.deepEqual(draft.get().macros.map((m) => m.id), ["b", "c", "a"]);
+  assert.ok(draft.isDirty());
+  view.destroy();
+});
+
 test("Test shows a text area and focuses it before the macro plays", () => {
   open([{ id: "m", name: "Type", events: [{ type: "key_down", key: "KeyA" }] }]);
   const calls = [];
