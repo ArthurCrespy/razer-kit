@@ -153,7 +153,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1
 
 
 /* Profile card */
-.rk-profile { box-sizing: border-box; width: 260px; display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14); border: 1px solid var(--border-subtle); border-radius: var(--radius-2xl); background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.rk-profile { box-sizing: border-box; width: 309px; display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-14); border: 1px solid var(--border-subtle); border-radius: var(--radius-2xl); background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .rk-profile[aria-pressed="true"] { border: 1.5px solid var(--ink); box-shadow: var(--shadow-pop); }
 .rk-ledstrip { display: flex; gap: 3px; padding: var(--space-8); border-radius: var(--radius-lg); background: var(--deck); }
 .rk-ledstrip span { flex: 1; height: 10px; border-radius: 2px; }
