@@ -1,5 +1,7 @@
+import { api, reportError } from "../api.js";
 import { icon } from "../icons.js";
 import { canSave, createProfile, discardDraft, draft, saveToDevice } from "../session.js";
+import { state } from "../state.js";
 import { esc } from "../utils/dom.js";
 
 export function pageHeaderHtml(title, actions = "") {
@@ -37,7 +39,19 @@ export function noProfileHtml(message) {
   `;
 }
 
+export function remapErrorHtml() {
+  const error = state.get("remapError");
+  if (!error) return "";
+  return `
+    <div class="rk-banner" role="status">
+      <span class="app-grow">Mappings are not running: ${esc(error)}</span>
+      ${state.get("accessibilityGranted") ? "" : '<button type="button" class="rk-btn rk-btn-sm" data-action="open-accessibility">Open System Settings</button>'}
+    </div>
+  `;
+}
+
 export const editorActions = {
+  "open-accessibility": () => api.openAccessibilitySettings().catch(reportError),
   discard: () => discardDraft(),
   save: () => saveToDevice(),
   "new-profile": () => createProfile(),

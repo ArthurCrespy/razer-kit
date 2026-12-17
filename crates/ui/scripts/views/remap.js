@@ -1,7 +1,7 @@
 import { api, reportError } from "../api.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
 import {
-  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons,
+  draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { icon } from "../icons.js";
 import { currentPid, currentProfile, draft, editRemap, isKeyboard } from "../session.js";
@@ -166,7 +166,7 @@ export function mountRemap(root) {
   }
 
   function render() {
-    const header = pageHeaderHtml("Remap", draftButtonsHtml());
+    const header = pageHeaderHtml("Remap", draftButtonsHtml()) + remapErrorHtml();
     if (!currentProfile()) {
       setHtml(root, header + noProfileHtml("Mappings are saved in a profile. Create one to remap keys."));
       return;

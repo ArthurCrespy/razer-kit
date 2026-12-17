@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { draftButtonsHtml, editorActions } from "../scripts/components/page-header.js";
+import { draftButtonsHtml, editorActions, remapErrorHtml } from "../scripts/components/page-header.js";
 import { draft, editBrightness, editLighting, editRemap, followBrightnessKeys, reloadDraft, saveToDevice } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { controlsToLighting, profileToControls } from "../scripts/utils/lighting.js";
@@ -16,12 +16,16 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 let sent;
 let keyboardLevel;
+let remapError;
 
 beforeEach(async () => {
   await settle();
   sent = [];
   keyboardLevel = null;
+  remapError = null;
   const invoke = async (cmd, args) => {
+    // Read after each change of the mappings
+    if (cmd === "get_remap_error") return remapError;
     sent.push([cmd, args]);
     if (cmd === "read_brightness_change") return keyboardLevel;
     return cmd === "get_profiles" ? [...state.get("profiles")] : null;
@@ -108,6 +112,16 @@ test("a mapping runs before it is saved, and Discard removes it", async () => {
   editorActions.discard();
   await settle();
   assert.deepEqual(sent.at(-1), ["preview_remap", { pid: PID, keyMappings: [], macros: [], hypershiftKey: null }]);
+});
+
+test("mappings that cannot run say why until they do", async () => {
+  remapError = "no <access>";
+  editRemap({ key_mappings: [mapping] });
+  await settle();
+  assert.match(remapErrorHtml(), /no &lt;access&gt;/);
+  remapError = null;
+  await saveToDevice();
+  assert.equal(remapErrorHtml(), "");
 });
 
 test("a mapping of a profile that is not active does not run", async () => {

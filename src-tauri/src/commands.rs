@@ -167,6 +167,8 @@ pub struct AppState {
     pub macro_recorder: Mutex<Option<razer_kit_core::features::macros::MacroRecorder>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub key_remapper: Mutex<Option<razer_kit_core::features::mapping::KeyRemapper>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub remap_failure: Mutex<Option<(Profile, String)>>,
 }
 
 impl AppState {
@@ -211,6 +213,8 @@ impl AppState {
             macro_recorder: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             key_remapper: Mutex::new(None),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            remap_failure: Mutex::new(None),
         })
     }
 }
@@ -221,14 +225,15 @@ fn to_string_err<T>(r: Result<T, RazerError>) -> Result<T, String> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn stop_remapper(state: &AppState) {
+    *state.remap_failure.lock().unwrap() = None;
     if let Ok(mut slot) = state.key_remapper.lock() {
         drop(slot.take());
     }
 }
 
-/// All remappers share a single grab thread, so this only swaps the mapping table
+/// Swaps the bindings of the key tap. A failure is kept with its profile, for `get_remap_error` to report and retry
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) -> Result<(), RazerError> {
+pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
     stop_remapper(state);
 
     let mut mappings = Vec::new();
@@ -242,17 +247,35 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) -> Result<()
 
     if mappings.is_empty() {
         log::info!("restart_remapper: no mappings in profile — remapper not started");
-        return Ok(());
+        return;
     }
 
-    let remapper =
-        razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys)
-            .inspect_err(|e| log::warn!("restart_remapper: KeyRemapper::start failed: {e}"))?;
-    if let Ok(mut slot) = state.key_remapper.lock() {
-        *slot = Some(remapper);
+    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys) {
+        Ok(remapper) => {
+            if let Ok(mut slot) = state.key_remapper.lock() {
+                *slot = Some(remapper);
+            }
+            log::info!("restart_remapper: started for profile '{}'", profile.id);
+        }
+        Err(e) => {
+            log::warn!("restart_remapper: KeyRemapper::start failed: {e}");
+            *state.remap_failure.lock().unwrap() = Some((profile.clone(), e.to_string()));
+        }
     }
-    log::info!("restart_remapper: started for profile '{}'", profile.id);
-    Ok(())
+}
+
+/// Why the mappings are not running, after another try: the user may have granted the access in the meantime
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command(async)]
+pub fn get_remap_error(state: State<'_, AppState>) -> Option<String> {
+    let failed = state.remap_failure.lock().unwrap().clone();
+    if let Some((profile, _)) = failed {
+        if razer_kit_core::features::mapping::accessibility_granted() {
+            restart_remapper(&state, &profile);
+        }
+    }
+    let failure = state.remap_failure.lock().unwrap();
+    failure.as_ref().map(|(_, error)| error.clone())
 }
 
 /// Run the unsaved mappings of a device in place of those of the active profile, which is left as it is
@@ -275,7 +298,8 @@ pub fn preview_remap(
         .cloned()
         .ok_or("no active profile")?;
     profile.set_remap(pid, key_mappings, macros, hypershift_key);
-    to_string_err(restart_remapper(&state, &profile))
+    restart_remapper(&state, &profile);
+    Ok(())
 }
 
 /// Always returns `true` on Linux
@@ -560,7 +584,7 @@ pub fn auto_restore_profile(state: &AppState) {
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    let _ = restart_remapper(state, &profile);
+    restart_remapper(state, &profile);
 }
 
 /// Each lock is taken and released on its own; only `open_devices` is held during HID I/O
@@ -852,7 +876,7 @@ pub fn save_profile(
     {
         let is_active = state.settings.lock().unwrap().active_profile_id == Some(core_profile.id);
         if is_active {
-            let _ = restart_remapper(&state, &core_profile);
+            restart_remapper(&state, &core_profile);
         }
     }
     crate::tray::refresh(&app);
@@ -897,7 +921,7 @@ pub(crate) fn apply_profile_by_id(
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    let _ = restart_remapper(state, &profile);
+    restart_remapper(state, &profile);
 
     if let Err(e) = app.emit(
         "profile-applied",

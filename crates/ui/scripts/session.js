@@ -86,7 +86,14 @@ const previewLighting = sendLatest((pid, lighting) => api.setLighting(pid, light
 
 const previewBrightness = sendLatest((pid, level) => api.setBrightness(pid, level, false), reportError);
 
-const previewRemap = sendLatest((pid, deviceProfile) => api.previewRemap(pid, deviceProfile), reportError);
+export async function refreshRemapError() {
+  state.set("remapError", await api.getRemapError());
+}
+
+const previewRemap = sendLatest(async (pid, deviceProfile) => {
+  await api.previewRemap(pid, deviceProfile);
+  await refreshRemapError();
+}, reportError);
 
 // Wait for the previews to end, so that none lands after what is sent next
 const stopPreviews = () => Promise.all([previewLighting, previewBrightness, previewRemap].map((p) => p.cancel()));
@@ -175,6 +182,7 @@ export async function applyProfile(profileId) {
   try {
     await stopPreviews();
     await api.applyProfile(profileId);
+    await refreshRemapError();
     state.set("activeProfileId", profileId);
     state.set("editingProfileId", null);
     reloadDraft();
@@ -222,6 +230,7 @@ export async function saveToDevice() {
     if (profile) {
       await storeProfile({ ...profile, devices: { ...profile.devices, [pid]: edited } });
       await api.applyProfile(profile.id);
+      await refreshRemapError();
       state.set("activeProfileId", profile.id);
       state.set("editingProfileId", null);
     } else {

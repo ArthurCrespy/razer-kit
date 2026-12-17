@@ -79,6 +79,8 @@ pub fn run() {
             commands::read_brightness_change,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             commands::preview_remap,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            commands::get_remap_error,
             commands::get_profiles,
             commands::save_profile,
             commands::apply_profile,
