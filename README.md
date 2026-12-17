@@ -41,7 +41,7 @@ The status of every device, supported or planned, is tracked in the [device road
 
 ## Installation
 
-There is no release yet: [build razer-kit from source](#build-from-source) in the meantime. The steps below will apply once the first one is published on GitHub Releases.
+The bundles are published on [GitHub Releases](https://github.com/ArthurCrespy/razer-kit/releases).
 
 ### macOS
 
