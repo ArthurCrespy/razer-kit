@@ -70,6 +70,11 @@ impl DeviceStore {
         self.devices.insert(format_pid(state.pid), state);
     }
 
+    /// Returns false when the device has never been seen before
+    pub fn remove(&mut self, pid: u16) -> bool {
+        self.devices.remove(&format_pid(pid)).is_some()
+    }
+
     pub fn set_connected(&mut self, pid: u16, connected: bool, now_iso: String) {
         if let Some(s) = self.devices.get_mut(&format_pid(pid)) {
             s.connected = connected;

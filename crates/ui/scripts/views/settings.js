@@ -3,7 +3,8 @@ import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
 import { connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml } from "../components/rows.js";
 import { wordmarkHtml } from "../components/wordmark.js";
-import { deviceName } from "../session.js";
+import { icon } from "../icons.js";
+import { connectedDevice, deviceName } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
@@ -43,6 +44,7 @@ export function mountSettings(root) {
           <div class="rk-row">
             <span class="rk-row-label app-inline">${esc(deviceName(d.pid))} <span class="app-path">${esc([d.serial, d.firmware && `v${d.firmware}`].filter(Boolean).join(" "))}</span></span>
             ${connectionHtml(d.pid, d.last_seen)}
+            <button type="button" class="rk-icon-btn rk-icon-btn-danger" data-action="delete-device" data-value="${d.pid}" data-focus="delete-device-${d.pid}" aria-label="Delete ${esc(deviceName(d.pid))}"${connectedDevice(d.pid) ? " disabled" : ""}>${icon("trash")}</button>
           </div>`).join("")}
       </div>
     `);
@@ -200,6 +202,18 @@ export function mountSettings(root) {
       } else {
         await update({ [id]: on });
       }
+    }),
+    "delete-device": guard(async (el) => {
+      const pid = Number(el.dataset.value);
+      const ok = await confirmDialog({
+        title: "Delete device",
+        message: `Forget ${deviceName(pid)}? Your profiles keep its lighting and mappings.`,
+        confirmLabel: "Delete device",
+        danger: true,
+      });
+      if (!ok) return;
+      await api.deleteDeviceState(pid);
+      state.set("knownDeviceStates", state.get("knownDeviceStates").filter((d) => d.pid !== pid));
     }),
     theme: guard((el) => update({ theme: el.dataset.value })),
     "open-accessibility": guard(() => api.openAccessibilitySettings()),

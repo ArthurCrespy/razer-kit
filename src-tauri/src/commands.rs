@@ -1228,6 +1228,20 @@ pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> 
         .collect()
 }
 
+/// Refused for a connected device, which would be stored again by its next change without its keyboard layout
+#[tauri::command(async)]
+pub fn delete_device_state(state: State<'_, AppState>, pid: u16) -> Result<(), String> {
+    let devices = state.device_manager.scan().map_err(|e| e.to_string())?;
+    if devices.iter().any(|d| d.product_id == pid) {
+        return Err("Unplug the device before deleting it".to_string());
+    }
+    let mut store = state.device_states.lock().map_err(|e| e.to_string())?;
+    if !store.remove(pid) {
+        return Err(format!("Unknown device 0x{pid:04X}"));
+    }
+    store.save().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn set_keyboard_layout(
     app: AppHandle,

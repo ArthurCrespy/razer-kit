@@ -19,6 +19,14 @@ test("a known device shows its serial number and its version when they were read
   assert.match(open(), /Keys <span class="app-path"><\/span>/);
 });
 
+test("only an unplugged device can be deleted", () => {
+  state.set("knownDeviceStates", [1, 2].map((pid) => ({ pid, name: `Keys ${pid}`, last_seen: "" })));
+  state.set("connectedDevices", [{ product_id: 1, name: "Keys 1" }]);
+  const html = open();
+  assert.match(html, /aria-label="Delete Keys 1" disabled>/);
+  assert.match(html, /aria-label="Delete Keys 2">/);
+});
+
 test("the macOS permission has the name shown in System Settings", () => {
   state.set("appInfo", { os: "macos" });
   state.set("accessibilityGranted", false);
