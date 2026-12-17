@@ -1,0 +1,246 @@
+import { api, reportError } from "../api.js";
+import { confirmDialog } from "../components/dialog.js";
+import { pageHeaderHtml } from "../components/page-header.js";
+import { connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml } from "../components/rows.js";
+import { wordmarkHtml } from "../components/wordmark.js";
+import { connectedDevice, deviceName, removeDevice } from "../session.js";
+import { state } from "../state.js";
+import { copyFrom } from "../utils/clipboard.js";
+import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
+
+const THEMES = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
+const LOG_CHANNELS = [["commands", "Commands"], ["stream", "Continuous"]];
+const LOG_REFRESH_MS = 1000;
+
+const hex4 = (n) => `0x${n.toString(16).toUpperCase().padStart(4, "0")}`;
+
+function logLine({ at, direction, pid, hex }) {
+  const time = new Date(at).toISOString().slice(11, 23);
+  return `${time}  ${direction.toUpperCase()}  ${hex4(pid)}  ${hex}`;
+}
+
+export function mountSettings(root) {
+  let launchAtLogin = false;
+  let log = [];
+  let logChannel = "commands";
+  let logTimer = null;
+
+  const settings = () => state.get("settings");
+
+  const switchRow = (id, label, checked, disabled = false) => `
+    <div class="rk-row">
+      <span class="rk-row-label">${label}</span>
+      <button type="button" class="rk-switch" role="switch" data-action="toggle" data-value="${id}" data-focus="${id}" aria-checked="${checked}" aria-label="${label}"${disabled ? " disabled" : ""}></button>
+    </div>
+  `;
+
+  function knownDevicesHtml() {
+    const devices = state.get("knownDeviceStates");
+    if (!devices.length) return "";
+    return groupHtml("Known devices", `
+      <div class="rk-rows app-rows">
+        ${devices.map((d) => `
+          <div class="rk-row">
+            <span class="rk-row-label app-inline">${esc(deviceName(d.pid))} <span class="app-path">${esc([d.serial, d.firmware && `v${d.firmware}`].filter(Boolean).join(" "))}</span></span>
+            ${connectionHtml(d.pid, d.last_seen)}
+            <button type="button" class="rk-btn rk-btn-sm rk-btn-danger-outline" data-action="remove-device" data-value="${d.pid}" data-focus="remove-device-${d.pid}" aria-label="Remove ${esc(deviceName(d.pid))}"${connectedDevice(d.pid) ? " disabled" : ""}>Remove</button>
+          </div>`).join("")}
+      </div>
+    `);
+  }
+
+  function permissionsHtml() {
+    const info = state.get("appInfo");
+    if (info?.os === "macos") return groupHtml("Permissions", macosPermissionHtml());
+    if (info?.os === "linux") {
+      return groupHtml("Permissions", `
+        <div class="rk-rows app-rows">
+          <div class="rk-row">
+            <span class="rk-row-label app-inline">UDEV rules <span class="rk-tag">Linux</span></span>
+            ${statusHtml(info.udev_installed, "Installed", "Not installed")}
+            ${info.udev_installed ? "" : '<button type="button" class="rk-btn rk-btn-sm rk-btn-primary" data-action="copy-udev" data-focus="copy-udev">Copy install command</button>'}
+          </div>
+        </div>
+      `);
+    }
+    return "";
+  }
+
+  function logHtml() {
+    if (!settings().hid_log) return "";
+    return `
+      <div class="app-log">
+        <div class="rk-segmented" role="group" aria-label="Packets to show">
+          ${LOG_CHANNELS.map(([id, label]) => `<button type="button" class="rk-segment" data-action="log-channel" data-value="${id}" data-focus="log-${id}" ${pressed(id === logChannel)}>${label}</button>`).join("")}
+        </div>
+        <pre tabindex="0" aria-label="HID packet log" data-log>${esc(log.map(logLine).join("\n"))}</pre>
+        <button type="button" class="rk-btn rk-btn-sm" data-action="copy-log" data-focus="copy-log">Copy log</button>
+      </div>
+    `;
+  }
+
+  function render() {
+    const s = settings();
+    const info = state.get("appInfo");
+    const scroll = root.querySelector("[data-log]")?.scrollTop;
+    setHtml(root, `
+      <div class="app-settings">
+        ${pageHeaderHtml("Settings")}
+        ${groupHtml("General", `
+          <div class="rk-rows app-rows">
+            ${switchRow("launch_at_login", "Launch at login", launchAtLogin)}
+            ${switchRow("show_in_menu_bar", "Show in menu bar", s.show_in_menu_bar)}
+            ${switchRow("start_minimized", "Start in menu bar only", s.show_in_menu_bar && s.start_minimized, !s.show_in_menu_bar)}
+          </div>
+        `)}
+        ${groupHtml("Devices", `
+          <div class="rk-rows app-rows">
+            ${switchRow("ask_new_device", "Ask to add new devices to the active profile", !s.dont_ask_save_new_device)}
+            ${switchRow("apply_on_connect", "Apply the active profile when a device connects", s.apply_on_connect)}
+          </div>
+        `)}
+        ${knownDevicesHtml()}
+        ${groupHtml("Appearance", `
+          <div class="rk-rows app-rows">
+            ${segmentedRowHtml("theme", "Theme", THEMES, s.theme)}
+          </div>
+        `)}
+        ${permissionsHtml()}
+        ${groupHtml("Storage", `
+          <div class="rk-rows app-rows">
+            <div class="rk-row">
+              <span class="rk-row-label">Config folder</span>
+              <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal in files</button>
+            </div>
+            <div class="rk-row">
+              <span class="rk-row-label">Back up all profiles</span>
+              <button type="button" class="rk-btn rk-btn-sm" data-action="export-all" data-focus="export-all"${state.get("profiles").length ? "" : " disabled"}>Export profiles</button>
+            </div>
+            <div class="rk-row">
+              <span class="rk-row-label">Reset razer-kit</span>
+              <button type="button" class="rk-btn rk-btn-sm rk-btn-danger-outline" data-action="reset" data-focus="reset">Reset settings</button>
+            </div>
+          </div>
+        `)}
+        ${groupHtml("Advanced", `
+          <div class="rk-rows app-rows">
+            ${switchRow("hid_log", "Show HID packet log", s.hid_log)}
+            ${logHtml()}
+          </div>
+        `)}
+        <section class="rk-rows app-rows">
+          <div class="rk-row app-about">
+            ${wordmarkHtml}
+            <span class="app-path">v${esc(info?.version ?? "")} - ${esc(info?.license ?? "")}</span>
+            <span class="app-grow"></span>
+            ${[["source", "Source code"], ["add_device", "Add a device"], ["report_bug", "Report a bug"]].map(([id, label]) => `<button type="button" class="app-link" data-action="link" data-value="${id}" data-focus="link-${id}">${label}</button>`).join("")}
+          </div>
+        </section>
+      </div>
+    `);
+    const pre = root.querySelector("[data-log]");
+    if (pre && scroll != null) pre.scrollTop = scroll;
+    syncLogTimer();
+  }
+
+  async function refreshLog() {
+    const channel = logChannel;
+    try {
+      const entries = await api.getHidLog(channel);
+      if (channel !== logChannel) return;
+      log = entries;
+    } catch (err) {
+      clearInterval(logTimer);
+      reportError(err);
+      return;
+    }
+    const pre = root.querySelector("[data-log]");
+    if (!pre) return;
+    const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+    pre.textContent = log.map(logLine).join("\n");
+    if (atEnd) pre.scrollTop = pre.scrollHeight;
+  }
+
+  function syncLogTimer() {
+    if (settings().hid_log && logTimer == null) {
+      refreshLog();
+      logTimer = setInterval(refreshLog, LOG_REFRESH_MS);
+    } else if (!settings().hid_log && logTimer != null) {
+      clearInterval(logTimer);
+      logTimer = null;
+      log = [];
+    }
+  }
+
+  const guard = (fn) => async (el) => {
+    try {
+      await fn(el);
+    } catch (err) {
+      reportError(err);
+    }
+  };
+
+  const update = async (patch) => state.set("settings", await api.updateSettings(patch));
+
+  async function loadExtras() {
+    launchAtLogin = await api.getLaunchAtLogin().catch(() => false);
+    render();
+  }
+
+  onAction(root, {
+    toggle: guard(async (el) => {
+      const on = el.getAttribute("aria-checked") !== "true";
+      const id = el.dataset.value;
+      if (id === "launch_at_login") {
+        await api.setLaunchAtLogin(on);
+        launchAtLogin = on;
+        render();
+      } else if (id === "ask_new_device") {
+        await update({ dont_ask_save_new_device: !on });
+      } else {
+        await update({ [id]: on });
+      }
+    }),
+    "remove-device": guard(async (el) => {
+      const pid = Number(el.dataset.value);
+      const ok = await confirmDialog({
+        title: "Remove device",
+        message: `Remove ${deviceName(pid)}? Its lighting, mappings and macros are deleted from every profile.`,
+        confirmLabel: "Remove device",
+        danger: true,
+      });
+      if (ok) await removeDevice(pid);
+    }),
+    theme: guard((el) => update({ theme: el.dataset.value })),
+    "open-accessibility": guard(() => api.openAccessibilitySettings()),
+    "copy-udev": (el) => copyFrom(el, state.get("appInfo").udev_command, "Copied"),
+    "log-channel": (el) => {
+      logChannel = el.dataset.value;
+      log = [];
+      render();
+      refreshLog();
+    },
+    "copy-log": (el) => copyFrom(el, log.map(logLine).join("\n"), "Copied"),
+    reveal: guard(() => api.revealConfigDir()),
+    "export-all": guard(() => api.exportAllProfiles()),
+    reset: guard(async () => {
+      const ok = await confirmDialog({
+        title: "Reset settings",
+        message: "Put every setting back to its default? Your profiles are kept.",
+        confirmLabel: "Reset settings",
+        danger: true,
+      });
+      if (!ok) return;
+      launchAtLogin = false;
+      state.set("settings", await api.resetSettings());
+    }),
+    link: guard((el) => api.openLink(el.dataset.value)),
+  });
+
+  render();
+  loadExtras();
+  return {
+    render,
+    destroy: () => clearInterval(logTimer),
+  };
+}

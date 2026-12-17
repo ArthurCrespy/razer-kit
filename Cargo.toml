@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ArthurCrespy/razer-kit"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+log = "0.4"
+env_logger = "0.11"
+dirs = "6"
+hidapi = { version = "2", features = ["linux-static-hidraw"] }
+uuid = { version = "1", features = ["v4", "serde"] }

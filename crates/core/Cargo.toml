@@ -1,0 +1,44 @@
+[package]
+name = "razer-kit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+dirs = { workspace = true }
+hidapi = { workspace = true }
+uuid = { workspace = true }
+zip = { version = "9", default-features = false }
+
+[[test]]
+name = "lighting_tests"
+path = "tests/features/lighting_tests.rs"
+
+[[test]]
+name = "profile_tests"
+path = "tests/profile/profile_tests.rs"
+
+[[test]]
+name = "command_tests"
+path = "tests/protocol/command_tests.rs"
+
+[[test]]
+name = "packet_tests"
+path = "tests/protocol/packet_tests.rs"
+
+[[test]]
+name = "storage_tests"
+path = "tests/storage/storage_tests.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rdev = { version = "0.5", features = ["unstable_grab"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+rdev = { version = "0.5", features = ["unstable_grab"] }

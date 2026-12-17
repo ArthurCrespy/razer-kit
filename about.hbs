@@ -1,0 +1,17 @@
+Licenses of the Rust crates in razer-kit
+
+The source code of every crate is available at https://crates.io/crates/<name>/<version>
+A license text without the name of a copyright holder belongs to a crate published without its license file: the
+holders are then the authors listed next to the crate, or those of its repository.
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{{id}}})
+
+Used by:
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}{{#if crate.authors}}, by {{#each crate.authors}}{{#unless @first}}, {{/unless}}{{{this}}}{{/each}}{{else}}, see {{{crate.repository}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

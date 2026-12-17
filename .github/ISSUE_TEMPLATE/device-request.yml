@@ -1,0 +1,67 @@
+name: Device request
+description: Request support for a Razer device that is not listed in the roadmap
+labels: ["device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening this issue, please look for your device in the [device roadmap](https://github.com/users/ArthurCrespy/projects/5). If it is already listed, there is no need to request it again, and you are welcome to comment on its existing issue if it has one.
+        More details are available in #149.
+  - type: checkboxes
+    id: roadmap
+    attributes:
+      label: Roadmap
+      options:
+        - label: I searched the device roadmap and my device is not listed
+          required: true
+  - type: input
+    id: name
+    attributes:
+      label: Device name
+      description: The full name of the device, as written by Razer
+      placeholder: Razer Huntsman Mini
+    validations:
+      required: true
+  - type: textarea
+    id: pids
+    attributes:
+      label: Product ID (PID)
+      description: |
+        One PID per line, with the connection mode if the device has several. The [guide to adding devices](https://github.com/ArthurCrespy/razer-kit/blob/develop/docs/ADDING_DEVICES.md) explains how to find it on macOS and Linux.
+      placeholder: "0x0257 (wired)"
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Device type
+      options:
+        - Keyboard
+        - Mouse
+        - Mousemat
+        - Headset
+        - Laptop
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: openrazer
+    attributes:
+      label: OpenRazer support
+      description: A link to the device in OpenRazer, if it is supported there
+  - type: dropdown
+    id: testing
+    attributes:
+      label: Would you be able to test the device?
+      options:
+        - Yes, on macOS
+        - Yes, on Linux
+        - Yes, on both macOS and Linux
+        - No
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional information
+      description: Anything else that could help, such as a regional layout or a special edition

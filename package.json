@@ -1,0 +1,24 @@
+{
+  "name": "razer-kit",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri dev",
+    "tokens": "node crates/ui/tools/generate-tokens.mjs",
+    "licenses": "cargo about generate --workspace --locked --fail -o resources/licenses/rust-crates.txt about.hbs",
+    "test": "node --test crates/ui/tests/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "vite": "^8.0.8"
+  }
+}

@@ -24,60 +24,50 @@ It speaks the same language as Synapse (90-byte packets sent via HID feature rep
 - **Key remapping**: remap any key, create Hypershift layers, assign shortcuts, macros, or app launchers.
 - **Local profiles**: stored as JSON in your config directory, versionable, exportable, shareable.
 - **System tray**: quick control from the menu bar without opening the window.
-- **Multi-device**: keyboards, mice, with an extensible database.
+- **Extensible device database**: the Razer Huntsman Mini for now, other keyboards and mice are planned.
 
 This list is not exhaustive and will grow as the project evolves!
 
 ## What about Windows ?
 
-Windows is not (yet) on the roadmap, Synapse 4 works there and the immediate focus is Linux and macOS. That said, the architecture is designed with portability in mind: `razer-kit-core` is pure Rust with no OS-specific code, and `hidapi` supports Windows natively, so a future port would mainly require a Tauri build target and udev-equivalent permission handling.
+Windows is not (yet) on the roadmap, Synapse 4 works there and the immediate focus is Linux and macOS. That said, the architecture is designed with portability in mind: `hidapi` supports Windows natively and most of `razer-kit-core` does not depend on the OS, so a future port would mainly require a key interception backend next to the macOS and Linux ones (`crates/core/src/features/key_tap/`) and a Tauri build target.
 
 
 ## Supported devices
 
 > The razer-kit is still in beta so it's gonna focus on my peripherals, then continuing with the most popular ones, before extending the list to the OpenRazer supported products
 
-### Keyboards
-
-| Device | PID | Status |
-|--------|-----|--------|
-| Razer Huntsman Mini | 0x0257 / 0x0269 | ✅ Priority |
-| Razer Huntsman V3 Pro | 0x02A6 | 🔄 Planned |
-| Razer BlackWidow V4 | 0x0287 | 🔄 Planned |
-
-### Mice
-
-| Device | PID | Status |
-|--------|-----|--------|
-| Razer Viper V3 Pro | 0x00C0 / 0x00C1 | 🔄 Planned |
-| Razer Basilisk V3 Pro | 0x00AA / 0x00AB | 🔄 Planned |
-| Razer Naga V2 HyperSpeed | 0x00B4 | 🔄 Planned |
+The status of every device, supported or planned, is tracked in the [device roadmap](https://github.com/users/ArthurCrespy/projects/5).
 
 ## Installation
 
+The bundles are published on [GitHub Releases](https://github.com/ArthurCrespy/razer-kit/releases).
+
 ### macOS
 
-Download the `.dmg` from GitHub Releases, drag it into Applications. The app is signed and notarized. Works with Gatekeeper enabled.
+Download the `.dmg` and drag the app into Applications. The `.dmg` of a release is signed and notarized. The one you build yourself is not, unless you have a Developer ID certificate: see `scripts/build-macos.sh`.
 
 ### Linux
 
-Download the AppImage or `.deb` from GitHub Releases. Install the udev rule for HID permissions:
+Download the AppImage or the `.deb`, then install the udev rule that gives the user of the active session access to the devices. The app shows a command that does it, or from a clone of this repository:
 
 ```bash
 sudo cp resources/linux/71-razer-kit.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
 ## Build from source
 
-Requirements: Rust (1.75+), Node.js (18+), Tauri CLI v2
+Requirements: Rust (1.94+), Node.js (22.12+) and, on Linux, the [system dependencies of Tauri](https://v2.tauri.app/start/prerequisites/)
 
 ```bash
 git clone https://github.com/ArthurCrespy/razer-kit.git
 cd razer-kit
 npm install
-cargo tauri dev
+npm run tauri
 ```
+
+Run the tests with `cargo test --all` and `npm test`. The UI tokens live in `crates/ui/design/tokens.json`: run `npm run tokens` after changing them. After a change of the Rust dependencies, update their licenses with `npm run licenses`, which needs [cargo-about](https://github.com/EmbarkStudios/cargo-about).
 
 ## Credits & Acknowledgments
 
@@ -88,7 +78,11 @@ This project would not exist without the remarkable work of Open-Source communit
 
 ## License
 
-GPLv3 — See [LICENSE](LICENSE)
+Copyright (C) 2026 Arthur Crespy
+
+razer-kit is free software, under the GNU General Public License version 3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
+
+The app bundles the Inter and JetBrains Mono fonts, under the SIL Open Font License 1.1, and Rust crates under their own licenses. See [resources/licenses](resources/licenses).
 
 ## Disclaimer
 
