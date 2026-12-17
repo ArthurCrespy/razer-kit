@@ -48,7 +48,6 @@ jobs:
           key: ${{ runner.os }}-cargo-test-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-test-
-            ${{ runner.os }}-cargo-
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -98,7 +97,6 @@ jobs:
           key: ${{ runner.os }}-cargo-build-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-build-
-            ${{ runner.os }}-cargo-
 
       - name: Drop the cached bundles
         run: rm -rf target/release/bundle
@@ -156,7 +154,6 @@ jobs:
           key: ${{ runner.os }}-cargo-build-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-build-
-            ${{ runner.os }}-cargo-
 
       - name: Drop the cached bundles
         run: rm -rf target/universal-apple-darwin/release/bundle
