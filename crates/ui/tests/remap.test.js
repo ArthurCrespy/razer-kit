@@ -41,6 +41,20 @@ test("the settings and the mappings are only shown when there are some", () => {
   assert.doesNotMatch(openOn(null), /aria-label="(Settings|Mappings)"/);
 });
 
+test("the permission replaces the mapping error until it is granted", () => {
+  state.set("appInfo", { os: "macos" });
+  state.set("remapError", "refused");
+  state.set("accessibilityGranted", false);
+  const missing = open();
+  assert.match(missing, /Not granted/);
+  assert.doesNotMatch(missing, /Mappings are not running/);
+  state.set("accessibilityGranted", true);
+  const granted = open();
+  assert.doesNotMatch(granted, /Open System Settings/);
+  assert.match(granted, /Mappings are not running/);
+  state.set("remapError", null);
+});
+
 test("a choice is applied at once, and Default removes the mapping", () => {
   const listeners = {};
   const editor = { innerHTML: "", contains: () => false };

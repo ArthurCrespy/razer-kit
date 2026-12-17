@@ -4,6 +4,7 @@ import { openMenu, pickerHtml } from "../components/menu.js";
 import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
+import { macosPermissionHtml } from "../components/rows.js";
 import { icon } from "../icons.js";
 import { currentPid, currentProfile, draft, editRemap, isKeyboard, unreachableKeys } from "../session.js";
 import { state } from "../state.js";
@@ -148,8 +149,13 @@ export function mountRemap(root) {
     `;
   }
 
+  // Without the permission no mapping runs, so the error would only repeat the card
+  const alertHtml = () => (state.get("appInfo")?.os === "macos" && !state.get("accessibilityGranted")
+    ? macosPermissionHtml()
+    : remapErrorHtml());
+
   function render() {
-    const header = pageHeaderHtml("Remap", draftButtonsHtml()) + remapErrorHtml();
+    const header = pageHeaderHtml("Remap", draftButtonsHtml()) + alertHtml();
     if (!currentProfile()) {
       setHtml(root, header + noProfileHtml("Mappings are saved in a profile. Create one to remap keys."));
       return;
@@ -160,7 +166,7 @@ export function mountRemap(root) {
     }
     setHtml(root, `
       ${pageHeaderHtml("Remap", draftButtonsHtml(), layerHtml())}
-      ${remapErrorHtml()}
+      ${alertHtml()}
       <section class="rk-card app-hero" aria-label="Keyboard">
         ${deckHtml({ describe: describeKey, interactive: true, label: "Keys" })}
       </section>
