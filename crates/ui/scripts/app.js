@@ -69,7 +69,7 @@ function renderSidebar() {
     <div class="rk-nav">${["lighting", "remap", "macros", "profiles"].map(navItemHtml).join("")}</div>
     <div class="rk-sidebar-foot">
       ${navItemHtml("settings")}
-      <span class="rk-sticker">Offline. No account. Ever.</span>
+      <button type="button" class="rk-sticker" data-action="navigate" data-value="settings" data-focus="sticker">Open-Source. Offline. Forever.</button>
     </div>
   `);
 }
