@@ -3,6 +3,7 @@ import { confirmDialog, promptDialog } from "../components/dialog.js";
 import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
+import { makeReorderable } from "../components/reorder.js";
 import { icon } from "../icons.js";
 import { currentProfile, draft, editRemap } from "../session.js";
 import { state } from "../state.js";
@@ -278,7 +279,17 @@ export function mountMacros(root) {
     },
   });
 
-  const readMs = (input) => Math.max(0, Math.round(Number(input.value)) || 0);
+  makeReorderable(root, {
+    item: ".app-sequence .rk-event",
+    enabled: () => !recording,
+    onDrop: (from, to) => {
+      eventIndex = to;
+      updateMacro({ events: moveEvent(current().events, from, to - from) });
+    },
+    onCancel: render,
+  });
+
+  const readMs =(input) => Math.max(0, Math.round(Number(input.value)) || 0);
 
   const syncNormalize = () => {
     root.querySelector('[data-action="normalize"]').disabled = isNormalized(current().events);

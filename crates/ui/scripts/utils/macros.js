@@ -20,9 +20,7 @@ export const removeEvent = (events, index) => events.filter((_, i) => i !== inde
 export function moveEvent(events, index, step) {
   const target = index + step;
   if (target < 0 || target >= events.length) return events;
-  const moved = [...events];
-  [moved[index], moved[target]] = [moved[target], moved[index]];
-  return moved;
+  return insertEvent(removeEvent(events, index), target, events[index]);
 }
 
 // Replace the recorded pauses: none while a key is pressed then released, `ms` between a release and the next press

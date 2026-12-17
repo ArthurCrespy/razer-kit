@@ -118,6 +118,8 @@ test("macro events can be inserted, moved and removed", () => {
   assert.deepEqual(withDelay.map((e) => e.type), ["key_down", "delay", "key_up"]);
   assert.deepEqual(moveEvent(withDelay, 1, 1).map((e) => e.type), ["key_down", "key_up", "delay"]);
   assert.equal(moveEvent(withDelay, 0, -1), withDelay);
+  assert.deepEqual(moveEvent(withDelay, 0, 2).map((e) => e.type), ["delay", "key_up", "key_down"]);
+  assert.deepEqual(moveEvent(withDelay, 2, -2).map((e) => e.type), ["key_up", "key_down", "delay"]);
   assert.deepEqual(removeEvent(withDelay, 1), events);
   assert.equal(eventText(delay).label, "50 ms");
   assert.equal(eventText(events[0]).aria, "A key down");

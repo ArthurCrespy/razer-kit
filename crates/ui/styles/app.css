@@ -100,6 +100,9 @@ b { font-weight: 600; }
 .app-sequence .rk-event-delay { border-color: var(--border-control); color: var(--ink-secondary); }
 .app-sequence .rk-event[aria-current="true"] { outline: 0; border-color: var(--surface); background: var(--key-selected); color: var(--key-selected-legend); }
 .app-sequence .rk-event:focus-visible { outline: 2px solid var(--led-mint); outline-offset: 2px; }
+.app-sequence button.rk-event { cursor: grab; user-select: none; -webkit-user-select: none; }
+.app-sequence .app-dragged { opacity: 0.6; }
+.app-dragging, .app-dragging .app-sequence button.rk-event { cursor: grabbing; }
 .app-macro-keys { display: flex; align-items: center; gap: var(--space-4); height: 26px; overflow: hidden; color: var(--ink-secondary); }
 .app-macro-keys .rk-keychip { flex: none; }
 .app-sequence-head { flex-wrap: nowrap; min-height: var(--size-control-sm); }
