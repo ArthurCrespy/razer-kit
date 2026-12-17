@@ -80,8 +80,7 @@ impl TryFrom<ProfileDto> for Profile {
     type Error = String;
 
     fn try_from(dto: ProfileDto) -> Result<Self, String> {
-        // Reject rather than mint a fresh id: a new random id on every save
-        // would write a new profile file (a duplicate) each time.
+        // Reject rather than mint a fresh id, which would write a duplicate profile file on every save
         let id = Uuid::parse_str(&dto.id).map_err(|_| format!("invalid profile id: {}", dto.id))?;
 
         Ok(Profile {
@@ -218,7 +217,6 @@ fn to_string_err<T>(r: Result<T, RazerError>) -> Result<T, String> {
     r.map_err(|e| e.to_string())
 }
 
-/// Deactivate the current `KeyRemapper`'s mappings, if any.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn stop_remapper(state: &AppState) {
     if let Ok(mut slot) = state.key_remapper.lock() {
@@ -226,9 +224,7 @@ pub(crate) fn stop_remapper(state: &AppState) {
     }
 }
 
-/// Replace the active `KeyRemapper` with one built from the profile's key
-/// mappings + macros. All remappers share a single grab thread, so this only
-/// swaps the mapping table.
+/// All remappers share a single grab thread, so this only swaps the mapping table
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
     stop_remapper(state);
@@ -258,23 +254,20 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
     }
 }
 
-/// Returns `true` if macOS Accessibility permission has been granted.
-/// Always returns `true` on Linux.
+/// Always returns `true` on Linux
 #[tauri::command]
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn check_accessibility_permission() -> bool {
     razer_kit_core::features::mapping::accessibility_granted()
 }
 
-/// Returns `true` unconditionally on platforms where it is not applicable.
 #[tauri::command]
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn check_accessibility_permission() -> bool {
     true
 }
 
-/// Open the macOS Privacy & Security → Accessibility settings pane.
-/// No-op on other platforms.
+/// No-op on platforms other than macOS
 #[tauri::command]
 pub fn open_accessibility_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -306,7 +299,7 @@ pub(crate) fn emit_device_state_changed(app: &AppHandle, state: &AppState, pid: 
     }
 }
 
-/// Mutate (creating if needed) the persisted `DeviceState` for `pid`.
+/// Creates the persisted `DeviceState` of `pid` if needed
 fn update_device_state(
     state: &AppState,
     pid: u16,
@@ -333,7 +326,7 @@ fn update_device_state(
     store.save().map_err(|e| e.to_string())
 }
 
-/// Mutate (enrolling if needed) `pid`'s entry in the active profile and save it.
+/// Enrolls `pid` in the active profile if needed
 fn update_active_profile_device(
     state: &AppState,
     pid: u16,
@@ -359,7 +352,6 @@ fn update_active_profile_device(
     Ok(())
 }
 
-/// Record a persisted lighting change in the device store and the active profile.
 pub(crate) fn record_lighting(
     state: &AppState,
     pid: u16,
@@ -370,7 +362,6 @@ pub(crate) fn record_lighting(
     stored.and(profiled)
 }
 
-/// Record a persisted brightness change in the device store and the active profile.
 fn record_brightness(state: &AppState, pid: u16, level: u8) -> Result<(), String> {
     let stored = update_device_state(state, pid, |ds| ds.last_brightness = Some(level));
     let profiled = update_active_profile_device(state, pid, |dp| dp.brightness = level);
@@ -384,9 +375,8 @@ fn device_type_str(t: DeviceType) -> &'static str {
     }
 }
 
-/// Run a closure with the `RazerDevice` for `pid`, opening and caching it on
-/// first use. The closure runs under the open-devices lock, serializing all
-/// commands to a given device
+/// Run a closure with the `RazerDevice` for `pid`, opening and caching it on first use
+/// The closure runs under the open-devices lock, serializing all commands to a given device
 pub(crate) fn with_device<F, R>(state: &AppState, pid: u16, f: F) -> Result<R, RazerError>
 where
     F: FnOnce(&RazerDevice) -> Result<R, RazerError>,
@@ -400,7 +390,7 @@ where
     let device = guard.get(&pid).expect("just inserted");
     let result = f(device);
     if let Err(RazerError::HidError(_)) | Err(RazerError::DeviceNotFound) = &result {
-        // Handle is probably stale (unplug) — drop it so the next call reopens.
+        // Handle is probably stale (unplug): drop it so the next call reopens
         guard.remove(&pid);
     }
     result
@@ -413,8 +403,7 @@ fn led_zones_for(state: &AppState, pid: u16) -> Vec<u8> {
     }
 }
 
-/// Open (and cache) every device of `profile` that is connected, then apply
-/// the profile to them. Returns the PIDs that were applied.
+/// Open (and cache) every connected device of `profile`, then apply it. Returns the PIDs that were applied
 fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u16>, RazerError> {
     use std::collections::hash_map::Entry;
 
@@ -437,9 +426,8 @@ fn apply_profile_to_devices(state: &AppState, profile: &Profile) -> Result<Vec<u
     Ok(applied)
 }
 
-/// Show `lighting` on `pid`; a non-persistent effect is a preview (NOSTORE).
-/// The firmware version of an effect the app renders is only sent to be stored,
-/// for when the app is not running.
+/// Show `lighting` on `pid`; a non-persistent effect is a preview (NOSTORE)
+/// The firmware version of an effect the app renders is only sent to be stored, for when the app is not running
 pub(crate) fn apply_lighting(
     state: &AppState,
     pid: u16,
@@ -459,7 +447,7 @@ pub(crate) fn apply_lighting(
     })
 }
 
-/// Send the firmware version of `lighting` to every LED zone of `pid`.
+/// Send the firmware version of `lighting` to every LED zone of `pid`
 pub(crate) fn send_effect(
     state: &AppState,
     pid: u16,
@@ -472,7 +460,6 @@ pub(crate) fn send_effect(
     })
 }
 
-/// Send the brightness `level` to every LED zone of `pid`.
 pub(crate) fn send_brightness(
     state: &AppState,
     pid: u16,
@@ -552,9 +539,7 @@ pub fn auto_restore_profile(state: &AppState) {
     restart_remapper(state, &profile);
 }
 
-/// Apply the active profile's settings to a device that just connected, when
-/// `apply_on_connect` is on and the profile contains it. Each lock is taken
-/// and released on its own; only `open_devices` is held during HID I/O.
+/// Each lock is taken and released on its own; only `open_devices` is held during HID I/O
 pub(crate) fn apply_on_connect(state: &AppState, pid: u16) {
     let (enabled, active_id) = {
         let settings = state.settings.lock().unwrap();
@@ -660,7 +645,7 @@ pub fn get_connected_devices(state: State<'_, AppState>) -> Result<Vec<DeviceInf
                 }
             })
             .collect()
-    }; // locks released here
+    };
 
     let out = bases
         .into_iter()
@@ -679,8 +664,8 @@ pub fn get_connected_devices(state: State<'_, AppState>) -> Result<Vec<DeviceInf
                 serial: b.serial,
                 battery,
                 charging,
-                // Present in the scan, so connected by definition (the store's
-                // flag can lag behind until the hotplug poller catches up).
+                // Present in the scan, so connected by definition (the store's flag can lag behind until the hotplug
+                // poller catches up)
                 connected: true,
                 last_seen: b.ds_last_seen,
             }
@@ -768,8 +753,8 @@ pub fn set_lighting(
 ) -> Result<(), String> {
     let persistent = persistent.unwrap_or(true);
     to_string_err(apply_lighting(&state, pid, &lighting, persistent))?;
-    // Previews (NOSTORE) are transient: don't record them, write to disk, or
-    // notify the UI (which would re-render mid-drag) on every preview tick.
+    // Previews (NOSTORE) are transient: don't record them, write to disk, or notify the UI (which would re-render
+    // mid-drag) on every preview tick
     if persistent {
         record_lighting(&state, pid, lighting)?;
         emit_device_state_changed(&app, &state, pid);
@@ -797,8 +782,8 @@ pub fn set_brightness(
     Ok(())
 }
 
-/// The brightness of `pid` when its own keys changed it since the last call.
-/// Async: polled, so it must not hold up the main thread.
+/// The brightness of `pid` when its own keys changed it since the last call
+/// Async: polled, so it must not hold up the main thread
 #[tauri::command(async)]
 pub fn read_brightness_change(state: State<'_, AppState>, pid: u16) -> Result<Option<u8>, String> {
     let zones = led_zones_for(&state, pid);
@@ -838,7 +823,7 @@ pub fn save_profile(
         }
     }
 
-    // Edited mappings/macros of the active profile take effect immediately.
+    // Edited mappings/macros of the active profile take effect immediately
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         let is_active = state.settings.lock().unwrap().active_profile_id == Some(core_profile.id);
@@ -850,8 +835,7 @@ pub fn save_profile(
     Ok(())
 }
 
-/// Apply `profile_id` to the connected devices, make it the active profile and
-/// tell the webview. Shared by the `apply_profile` command and the tray.
+/// Shared by the `apply_profile` command and the tray
 pub(crate) fn apply_profile_by_id(
     app: &AppHandle,
     state: &AppState,
@@ -1028,7 +1012,7 @@ fn file_name_for(name: &str) -> String {
     format!("{cleaned}.json")
 }
 
-/// Ask where to save a profile as JSON; `false` when the dialog is cancelled.
+/// Returns `false` when the dialog is cancelled
 #[tauri::command]
 pub async fn export_profile(
     app: AppHandle,
@@ -1050,7 +1034,7 @@ pub async fn export_profile(
     Ok(true)
 }
 
-/// Ask where to save every profile as a zip; `false` when cancelled.
+/// Returns `false` when the dialog is cancelled
 #[tauri::command]
 pub async fn export_all_profiles(
     app: AppHandle,
@@ -1071,7 +1055,7 @@ pub async fn export_all_profiles(
     Ok(true)
 }
 
-/// Ask for a profile file and import it; `None` when the dialog is cancelled.
+/// Returns `None` when the dialog is cancelled
 #[tauri::command]
 pub async fn import_profile(
     app: AppHandle,
@@ -1120,7 +1104,7 @@ pub fn reveal_profile(
         .map_err(|e| e.to_string())
 }
 
-/// Ask for an application; `None` when the dialog is cancelled.
+/// Returns `None` when the dialog is cancelled
 #[tauri::command]
 pub async fn pick_application(app: AppHandle) -> Result<Option<String>, String> {
     let mut dialog = app.dialog().file();
@@ -1208,8 +1192,8 @@ pub fn set_keyboard_layout(
 pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let started = {
         let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
-        // A session left running (e.g. the editor was closed mid-recording) is
-        // discarded instead of blocking every future recording.
+        // A session left running (e.g. the editor was closed mid-recording) is discarded instead of blocking every
+        // future recording
         drop(slot.take());
         razer_kit_core::features::macros::MacroRecorder::start().map(|rec| *slot = Some(rec))
     };

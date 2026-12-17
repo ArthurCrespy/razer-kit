@@ -1,5 +1,3 @@
-/** Colours the keyboard preview and the profile strips from a `LightingEffect`. */
-
 const STRIP_CELLS = 15;
 const LAST_LED_COLUMN = 14;
 const REACTIVE_CELLS = new Set([2, 3, 4]);
@@ -21,17 +19,17 @@ function sequenceColor(l, index, ratio) {
   return mainColor(l);
 }
 
-/** Seconds of one cycle, from speed 1 (fast) to 4; breathing and spectrum match `animation.rs`. */
+// From speed 1 (fast) to 4; breathing and spectrum match `animation.rs`
 const CYCLE_SECONDS = {
   breathing: [2, 3.5, 6, 10],
   wave: [1.5, 3, 5, 9],
   spectrum: [4, 8, 14, 24],
   starlight: [1.5, 2.5, 4],
 };
-/** Reactive is previewed as someone typing "razer-kit" and Return: one cycle is one key press. */
+// Reactive is previewed as someone typing "razer-kit" and Return: one cycle is one key press
 const TYPED_KEYS = ["KeyR", "KeyA", "KeyZ", "KeyE", "KeyR", "Minus", "KeyK", "KeyI", "KeyT", "Enter"];
 const PRESS_SECONDS = 0.45;
-/** Presses skipped before typing again: longer than the slowest fade, so the deck goes dark. */
+// Presses skipped before typing again: longer than the slowest fade, so the deck goes dark
 const PAUSE_PRESSES = 6;
 const REACTIVE_FADE_PRESSES = [1, 2, 3.5, 5];
 const RANDOM_HUE_STEP = 0.618034;
@@ -41,19 +39,18 @@ const atSpeed = (table, speed) => table[Math.min(Math.max(1, speed), table.lengt
 
 const fract = (n) => n - Math.floor(n);
 
-/** Repeatable pseudo-random number in [0, 1) for two integers. */
+// Repeatable pseudo-random number in [0, 1) for two integers
 const noise = (a, b) => fract(Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453);
 
 const wheel = (turn) => `hsl(${Math.round(fract(turn) * 360)} 85% 62%)`;
 
-/** `color` at `level` (0 to 1) over an unlit LED; null when it is off. */
+// `color` at `level` (0 to 1) over an unlit LED; null when it is off
 function glow(color, level) {
   const percent = Math.round(level * 100);
   if (percent <= 0) return null;
   return percent >= 100 ? color : `color-mix(in srgb, ${color} ${percent}%, var(--led-off))`;
 }
 
-/** Cycles `lighting` plays per second, or 0 when it does not move. */
 export function cyclesPerSecond(lighting) {
   if (lighting.type === "reactive") return 1 / PRESS_SECONDS;
   const table = CYCLE_SECONDS[lighting.type];
@@ -86,7 +83,7 @@ function starlightLed(l, index, cycles) {
   return glow(color, Math.sin(fract(own) * Math.PI));
 }
 
-/** CSS colour of one layout key after `cycles` of the effect, or null when its LED is off. */
+// CSS colour of one layout key after `cycles` of the effect, or null when its LED is off
 export function keyLed(lighting, key, index, cycles = 0) {
   switch (lighting.type) {
     case "static":
@@ -112,10 +109,10 @@ export function keyLed(lighting, key, index, cycles = 0) {
   }
 }
 
-/** The halo follows the keys when they all share one moving colour. */
+// The halo follows the keys when they all share one moving colour
 export const haloMoves = (lighting) => lighting.type === "breathing" || lighting.type === "spectrum";
 
-/** CSS colour of the halo under the deck after `cycles`, or null without one. */
+// CSS colour of the halo under the deck after `cycles`, or null without one
 export function haloColor(lighting, cycles = 0) {
   switch (lighting.type) {
     case "wave":
@@ -135,11 +132,8 @@ export function haloColor(lighting, cycles = 0) {
   }
 }
 
-/**
- * The 15 cells of a profile's LED strip, one per unit of keyboard width; null
- * marks an unlit cell. LED columns start at 1, and the last one is under
- * Backspace, which is two units wide.
- */
+// The cells of a profile's LED strip, one per unit of keyboard width; null marks an unlit cell
+// LED columns start at 1, and the last one is under Backspace, which is two units wide
 export function ledStrip(lighting) {
   return Array.from({ length: STRIP_CELLS }, (_, i) => {
     const ratio = (i + 0.5) / STRIP_CELLS;

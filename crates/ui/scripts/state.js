@@ -3,11 +3,11 @@ const subscribers = new Map();
 const data = {
   connectedDevices: [],
   knownDeviceStates: [],
-  // Device being edited. Not necessarily connected: see `session.js`.
+  // Device being edited, not necessarily connected
   selectedPid: null,
-  // Profile applied to the hardware.
+  // Profile applied to the hardware
   activeProfileId: null,
-  // Profile being edited when it is not the active one.
+  // Profile being edited when it is not the active one
   editingProfileId: null,
   profiles: [],
   settings: {

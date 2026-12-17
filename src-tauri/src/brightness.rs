@@ -1,22 +1,21 @@
-//! Tells the brightness changes made with the keys of a device from the ones
-//! this app sends.
+//! Tells the brightness changes made with the keys of a device from the ones this app sends
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
-/// The last brightness read from each device. Only used while `open_devices` is
-/// locked, so that a read never mixes with a write.
+/// The last brightness read from each device
+/// Only used while `open_devices` is locked, so that a read never mixes with a write
 #[derive(Default)]
 pub struct BrightnessWatch(Mutex<HashMap<u16, u8>>);
 
 impl BrightnessWatch {
-    /// Record a read; returns the level when the device changed it by itself.
+    /// Record a read; returns the level when the device changed it by itself
     pub fn observe(&self, pid: u16, level: u8) -> Option<u8> {
         let previous = self.lock().insert(pid, level)?;
         (previous != level).then_some(level)
     }
 
-    /// The app writes a level, or the device left: the next read is a new start.
+    /// The app writes a level, or the device left: the next read is a new start
     pub fn forget(&self, pid: u16) {
         self.lock().remove(&pid);
     }

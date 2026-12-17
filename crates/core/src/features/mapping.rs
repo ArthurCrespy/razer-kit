@@ -18,13 +18,9 @@ pub enum KeyAction {
     Shortcut(Vec<KeyCode>),
     Disable,
     LaunchApp(String),
-    /// Trigger a macro by UUID.  The macro is looked up in the active
-    /// `DeviceProfile::macros` list at dispatch time.
     RunMacro(Uuid),
 }
 
-/// Layer a mapping belongs to: `Hypershift` mappings only apply while the
-/// device's hypershift key is held.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Layer {
@@ -41,19 +37,15 @@ pub struct KeyMapping {
     pub layer: Layer,
 }
 
-/// Outcome of looking an event up in a [`LayeredMap`].
 #[derive(Debug, PartialEq, Eq)]
 pub enum LayerLookup<'a, A> {
-    /// The event is the hypershift key itself: drop it.
     Swallow,
-    /// Run this action for the key.
     Action(&'a A),
-    /// No mapping applies: let the event through.
     PassThrough,
 }
 
-/// Standard and hypershift mapping tables plus the held state of the
-/// hypershift key. Pure data: the grab callback feeds it events.
+/// Standard and hypershift mapping tables and the held state of the hypershift key
+/// Pure data: the grab callback feeds it events
 pub struct LayeredMap<K, A> {
     standard: std::collections::HashMap<K, A>,
     hypershift: std::collections::HashMap<K, A>,
@@ -83,9 +75,6 @@ impl<K: std::hash::Hash + Eq, A> LayeredMap<K, A> {
         self.len() == 0
     }
 
-    /// Resolve a key event. A hypershift key is always swallowed (press,
-    /// auto-repeat and release) and updates the held state; other presses look
-    /// in the hypershift table first while it is held, then in the standard one.
     pub fn resolve(&self, key: &K, pressed: bool) -> LayerLookup<'_, A> {
         use std::sync::atomic::Ordering;
 
@@ -130,7 +119,6 @@ pub fn accessibility_granted() -> bool {
 
 /// Shows the macOS "grant Accessibility access" system prompt
 /// Logs a warning if CoreFoundation allocation unexpectedly fails
-/// No-op on non-macOS platforms
 pub fn accessibility_prompt() {
     #[cfg(target_os = "macos")]
     {
@@ -213,17 +201,11 @@ pub fn accessibility_prompt() {
     }
 }
 
-/// Convert a [`KeyCode`] string wrapper into its `rdev::Key` equivalent.
-///
-/// This is a thin wrapper around [`parse_keycode`].
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn keycode_to_rdev_key(kc: KeyCode) -> Option<rdev::Key> {
     parse_keycode(&kc.0)
 }
 
-/// Convert an `rdev::Key` into a [`KeyCode`] string wrapper.
-///
-/// Returns `None` for keys that have no named representation in this codebase.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
     use rdev::Key;
@@ -346,8 +328,8 @@ pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
     Some(KeyCode(name.to_string()))
 }
 
-// TODO: macOS swaps key codes 10 and 50 on some ISO keyboards, so this key may
-// be reported as BackQuote there; untested on hardware.
+// TODO: macOS swaps key codes 10 and 50 on some ISO keyboards
+// This key may be reported as BackQuote there; untested on hardware.
 #[cfg(target_os = "macos")]
 const INTL_BACKSLASH: rdev::Key = rdev::Key::Unknown(10);
 #[cfg(target_os = "linux")]
@@ -489,8 +471,7 @@ fn simulate_key(key: rdev::Key) {
     }
 }
 
-/// Command that launches `path`. A macOS `.app` bundle is a directory, so it
-/// is opened through `open`; anything else is executed as is.
+/// Command that launches `path`. Opened through `open` in macOS; otherwise executed directly
 pub fn launch_command(path: &str, macos: bool) -> std::process::Command {
     use std::process::Command;
 
@@ -503,8 +484,6 @@ pub fn launch_command(path: &str, macos: bool) -> std::process::Command {
     }
 }
 
-/// Returns `true` when the original key event must be swallowed once the
-/// action has run: every mapped action replaces the source key.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn suppresses_source(action: &KeyAction) -> bool {
     match action {
@@ -568,12 +547,12 @@ fn execute_action(action: &KeyAction) {
                 Err(e) => log::error!("KeyRemapper: failed to launch {:?}: {}", path, e),
             }
         }
-        // RunMacro needs the macro list and is dispatched by `on_grab_event`.
+        // RunMacro needs the macro list and is dispatched by `on_grab_event`
         KeyAction::RunMacro(_) => {}
     }
 }
 
-/// Mapping table consulted by the shared grab callback.
+/// Mapping table consulted by the shared grab callback
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 struct RemapTable {
     generation: u64,
@@ -581,13 +560,10 @@ struct RemapTable {
     macros: Arc<Vec<crate::features::macros::Macro>>,
 }
 
-/// Table currently in effect; `None` lets every event through.
-///
-/// `rdev::grab` keeps its callback in a process-wide global and cannot be
-/// cancelled, so the grab thread is started at most once per process and
-/// remapper restarts only swap this table. Starting a second grab would replace
-/// the global callback under the running thread (macOS) or fail to re-grab the
-/// already-grabbed evdev devices (Linux).
+/// `rdev::grab` keeps its callback in a process-wide global and cannot be cancelled, so the grab
+/// thread is started at most once per process and remapper restarts only swap this table. Starting
+/// a second grab would replace the global callback under the running thread (macOS) or fail to
+/// re-grab the already-grabbed evdev devices (Linux)
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 static ACTIVE_TABLE: Mutex<Option<Arc<RemapTable>>> = Mutex::new(None);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -597,14 +573,14 @@ static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn lock_table() -> MutexGuard<'static, Option<Arc<RemapTable>>> {
-    // Never panic inside the OS event callback because of a poisoned lock.
+    // Never panic inside the OS event callback because of a poisoned lock
     ACTIVE_TABLE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn on_grab_event(event: rdev::Event) -> Option<rdev::Event> {
-    // Keystrokes simulated by a playing macro pass through untouched so a
-    // macro cannot re-trigger mappings, or itself.
+    // Keystrokes simulated by a playing macro pass through untouched so a macro cannot re-trigger
+    // mappings, or itself
     if crate::features::macros::is_playing() {
         return Some(event);
     }
@@ -622,8 +598,7 @@ fn on_grab_event(event: rdev::Event) -> Option<rdev::Event> {
         LayerLookup::Action(action) => action,
     };
 
-    // Handle RunMacro inline — spawn a thread so the grab callback is never
-    // blocked.
+    // Handle RunMacro inline; spawn a thread so the grab callback is never blocked
     if let KeyAction::RunMacro(macro_id) = action {
         let id = *macro_id;
         let macros = Arc::clone(&table.macros);
@@ -647,7 +622,7 @@ fn on_grab_event(event: rdev::Event) -> Option<rdev::Event> {
     }
 }
 
-/// Start the shared grab thread if it is not running yet.
+/// Start the shared grab thread if it is not running yet
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn ensure_grab_thread() -> Result<(), RazerError> {
     use std::time::Duration;
@@ -685,12 +660,6 @@ fn ensure_grab_thread() -> Result<(), RazerError> {
     Ok(())
 }
 
-/// Runtime key remapper that intercepts keyboard events via `rdev::grab`.
-///
-/// All remappers share one grab thread. [`KeyRemapper::start`] installs a new
-/// mapping table (replacing the previous one); dropping the remapper, or calling
-/// [`KeyRemapper::stop`], removes its table if it is still the active one, after
-/// which events pass through unchanged.
 pub struct KeyRemapper {
     #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     generation: u64,
@@ -723,9 +692,8 @@ impl KeyRemapper {
             }
         }
 
-        // TODO: the Fn key of some keyboards (Huntsman Mini included) may be
-        // handled by the firmware and never reach the OS, so the hypershift
-        // layer would never activate; untested on hardware.
+        // TODO: the Fn key of some keyboards (Huntsman Mini included) may be handled by the
+        // firmware and never reach the OS, so the hypershift layer would never activate
         let mut hypershift_set = std::collections::HashSet::new();
         for code in &hypershift_keys {
             match parse_keycode(&code.0) {
@@ -749,7 +717,7 @@ impl KeyRemapper {
         }));
         let remapper = Self { generation };
 
-        // On failure `remapper` is dropped, which removes its table again.
+        // On failure `remapper` is dropped, which removes its table again
         ensure_grab_thread()?;
 
         log::info!(
@@ -759,7 +727,7 @@ impl KeyRemapper {
         Ok(remapper)
     }
 
-    /// Deactivate this remapper's mappings. Equivalent to dropping it.
+    /// Deactivate this remapper's mappings. Equivalent to dropping it
     pub fn stop(self) {}
 }
 

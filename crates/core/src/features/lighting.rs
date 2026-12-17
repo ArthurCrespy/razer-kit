@@ -8,7 +8,7 @@ use crate::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, SCROLL_LED, VAR
 use crate::protocol::packet::RazerPacket;
 
 /// Resolve the LED zone IDs to address for a device, from its type and the
-/// `led_zones` hint of its database descriptor.
+/// `led_zones` hint of its database descriptor
 pub fn led_zones(device_type: DeviceType, zones_hint: &[String]) -> Vec<u8> {
     if device_type != DeviceType::Mouse {
         return vec![BACKLIGHT_LED];
@@ -30,7 +30,6 @@ pub fn led_zones(device_type: DeviceType, zones_hint: &[String]) -> Vec<u8> {
     out
 }
 
-/// LED zones for an opened device.
 pub fn led_zones_for_device(device: &RazerDevice) -> Vec<u8> {
     led_zones(device.device_type, &device.descriptor().led_zones)
 }
@@ -60,15 +59,13 @@ impl WaveDirection {
     }
 }
 
-/// Speeds go from 1 (fast) to 4 (slow).
 pub const DEFAULT_SPEED: u8 = 2;
 
 fn default_speed() -> u8 {
     DEFAULT_SPEED
 }
 
-/// Wave packet speed byte (lower is faster) for `speed`; the default speed maps
-/// to 0x28, the value OpenRazer uses.
+/// Wave packet speed byte (lower is faster) for `speed`; the default speed maps to 0x28
 fn wave_speed_byte(speed: u8) -> u8 {
     match speed {
         0 | 1 => 0x10,
@@ -121,14 +118,14 @@ pub enum LightingEffect {
         g2: u8,
         b2: u8,
     },
-    /// Per-key colours in LED matrix coordinates; keys not listed are off.
+    /// Per-key colours in LED matrix coordinates
     Custom {
         keys: Vec<KeyColor>,
     },
     None,
 }
 
-/// One key of a [`LightingEffect::Custom`] frame, in LED matrix coordinates.
+/// One key of a [`LightingEffect::Custom`] frame, in LED matrix coordinates
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyColor {
     pub row: u8,
@@ -138,8 +135,7 @@ pub struct KeyColor {
     pub b: u8,
 }
 
-/// Build the frame of a custom effect for a `rows` x `cols` matrix; keys
-/// outside the matrix are ignored.
+/// Build the frame of a custom effect for a `rows` x `cols` matrix
 pub fn custom_frame(keys: &[KeyColor], rows: u8, cols: u8) -> KeyboardFrame {
     let mut frame = KeyboardFrame::new();
     for key in keys.iter().filter(|k| k.row < rows && k.col < cols) {
@@ -148,8 +144,7 @@ pub fn custom_frame(keys: &[KeyColor], rows: u8, cols: u8) -> KeyboardFrame {
     frame
 }
 
-/// The effect stored on the device for a custom one, whose frame only lives in
-/// its RAM: the most used colour, or off when every key is.
+/// The effect stored on the device for a custom one, whose frame only lives in its RAM
 pub fn stored_custom(keys: &[KeyColor]) -> LightingEffect {
     let mut counts: Vec<((u8, u8, u8), usize)> = Vec::new();
     for color in keys.iter().map(|k| (k.r, k.g, k.b)) {
@@ -167,7 +162,6 @@ pub fn stored_custom(keys: &[KeyColor]) -> LightingEffect {
         })
 }
 
-/// Send a custom effect to `device`, limited to the device matrix.
 fn send_custom(device: &RazerDevice, keys: &[KeyColor]) -> Result<(), RazerError> {
     let (rows, cols) = match device.descriptor().matrix {
         Some(m) => (m.rows, m.cols),
@@ -283,7 +277,7 @@ impl LightingEngine {
         Ok(())
     }
 
-    /// Polled: no retry, the next read makes up for a failed one.
+    /// Polled: no retry, the next read makes up for a failed one
     pub fn get_brightness(device: &RazerDevice, led: u8) -> Result<u8, RazerError> {
         let packet = RazerPacket::ext_get_brightness(VARSTORE, led);
         let response = device.stream_packet(&packet)?;

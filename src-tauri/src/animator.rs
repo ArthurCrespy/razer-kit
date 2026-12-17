@@ -1,5 +1,4 @@
-//! Streams the effects the firmware cannot play at a chosen speed (see
-//! `razer_kit_core::features::animation`) to the devices showing them.
+//! Streams the effects the firmware cannot play at a chosen speed, see `razer_kit_core::features::animation`
 
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, MutexGuard};
@@ -15,19 +14,17 @@ use crate::commands::{self, AppState};
 
 const FRAME_INTERVAL: Duration = Duration::from_millis(50);
 
-/// Pause before streaming again to a device that returned an error.
+/// Pause before streaming again to a device that returned an error
 const RETRY_DELAY: Duration = Duration::from_secs(1);
 
-/// The animation playing on each device. Locked after `open_devices` when both
-/// are held, so that a frame never lands after the effect replacing it.
+/// Locked after `open_devices` when both are held, so that a frame never lands after the effect replacing it
 #[derive(Default)]
 pub struct Animator {
     playing: Mutex<HashMap<u16, Animation>>,
     started: Condvar,
 }
 
-/// The animation to stream for `effect`: streaming needs an LED matrix, the
-/// other devices keep the firmware effect.
+/// Streaming needs an LED matrix, the other devices keep the firmware effect
 fn animation_for(device: &RazerDevice, effect: &LightingEffect) -> Option<Animation> {
     device.descriptor().matrix?;
     Animation::new(effect)
@@ -38,7 +35,7 @@ impl Animator {
         animation_for(device, effect).is_some()
     }
 
-    /// Follow the effect `device` now shows: animate it, or stop animating.
+    /// Follow the effect `device` now shows: animate it, or stop animating
     pub fn show(&self, device: &RazerDevice, effect: &LightingEffect) {
         self.set(device.product_id, animation_for(device, effect));
     }
@@ -61,7 +58,7 @@ impl Animator {
         }
     }
 
-    /// Stop every animation and return the effect each device was showing.
+    /// Stop every animation and return the effect each device was showing
     pub fn take_all(&self) -> Vec<(u16, LightingEffect)> {
         self.lock()
             .drain()
@@ -69,7 +66,7 @@ impl Animator {
             .collect()
     }
 
-    /// Block until something plays, then return the devices it plays on.
+    /// Block until something plays, then return the devices it plays on
     fn wait_for_pids(&self) -> Vec<u16> {
         let playing = self
             .started
@@ -78,7 +75,7 @@ impl Animator {
         playing.keys().copied().collect()
     }
 
-    /// Advance the animation of `pid`, or `None` when it stopped meanwhile.
+    /// Advance the animation of `pid`, or `None` when it stopped meanwhile
     fn step(&self, pid: u16, elapsed: Duration) -> Option<Animation> {
         let mut playing = self.lock();
         let animation = playing.get_mut(&pid)?;
@@ -91,7 +88,6 @@ impl Animator {
     }
 }
 
-/// Start the thread streaming the animations, idle while none is playing.
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();

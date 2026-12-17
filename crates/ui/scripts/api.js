@@ -54,7 +54,7 @@ export const api = {
   openAccessibilitySettings: () => invoke("open_accessibility_settings"),
 };
 
-/** Show an error. Successes are never announced: the UI state shows them. */
+// Successes are never announced: the UI state shows them
 export function reportError(err) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(err);

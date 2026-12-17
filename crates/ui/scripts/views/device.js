@@ -9,7 +9,7 @@ const LAYOUTS = [["ansi", "ANSI"], ["iso", "ISO"]];
 export function mountDevice(root) {
   let battery = { pid: null, connected: false, value: null };
 
-  // Only wireless devices answer.
+  // Only wireless devices answer
   async function loadBattery(pid, connected) {
     const request = { pid, connected, value: null };
     battery = request;

@@ -1,9 +1,7 @@
 let open = null;
 
-/**
- * Show `content` in a floating panel under `anchor`, closed by Escape, an
- * outside press, a second call for the same anchor or the returned function.
- */
+// Show `content` in a floating panel under `anchor`, closed by Escape, an outside press, a second call for the same
+// anchor or the returned function
 export function openPopover(anchor, content, { className = "", onClose = () => {} } = {}) {
   if (open?.anchor === anchor) {
     open.close();

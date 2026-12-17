@@ -26,8 +26,6 @@ export function mountProfiles(root) {
 
   const selected = () => findProfile(selectedId) ?? findProfile(state.get("activeProfileId")) ?? state.get("profiles")[0] ?? null;
 
-  // ─── Markup ────────────────────────────────────────────────────────────────
-
   function cardHtml(profile) {
     const devices = deviceProfiles(profile);
     const [main] = devices;
@@ -112,8 +110,6 @@ export function mountProfiles(root) {
       ` : noProfileHtml("A profile keeps the lighting, mappings and macros of your devices.")}
     `);
   }
-
-  // ─── Interaction ───────────────────────────────────────────────────────────
 
   const guard = (fn) => async (el) => {
     try {

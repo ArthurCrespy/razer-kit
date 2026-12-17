@@ -1,23 +1,17 @@
-//! Breathing and Spectrum rendered by the app: the firmware has no known speed
-//! setting for them, so their colour is computed here and streamed as frames.
-
 use crate::features::frame::{KeyboardFrame, RgbColor};
 use crate::features::lighting::{ColorMode, LightingEffect};
 
-/// Seconds of one breath, from speed 1 (fast) to 4 (slow).
 const BREATH_SECONDS: [f64; 4] = [2.0, 3.5, 6.0, 10.0];
 
-/// Seconds of one turn of the colour wheel, from speed 1 (fast) to 4 (slow).
 const SPECTRUM_SECONDS: [f64; 4] = [4.0, 8.0, 14.0, 24.0];
 
-/// Hue step between two random breaths: the golden ratio keeps them distinct.
+/// Hue step between two random breaths via golden ratio
 const RANDOM_HUE_STEP: f64 = 0.618_033_988_749_895;
 
 fn at_speed<T: Copy>(table: &[T; 4], speed: u8) -> T {
     table[usize::from(speed.clamp(1, 4)) - 1]
 }
 
-/// Seconds of one cycle of `effect`, or `None` when the firmware animates it.
 fn cycle_seconds(effect: &LightingEffect) -> Option<f64> {
     match effect {
         LightingEffect::Breathing { speed, .. } => Some(at_speed(&BREATH_SECONDS, *speed)),
@@ -26,7 +20,7 @@ fn cycle_seconds(effect: &LightingEffect) -> Option<f64> {
     }
 }
 
-/// Fully saturated colour at `turn` of the colour wheel (0.0 and 1.0 are red).
+/// Fully saturated colour at `turn` of the colour wheel (0.0 and 1.0 are red)
 fn hue(turn: f64) -> RgbColor {
     let channel = |offset: f64| {
         let k = (offset + turn * 6.0).rem_euclid(6.0);
@@ -40,7 +34,6 @@ fn dim(color: RgbColor, level: f64) -> RgbColor {
     RgbColor::new(scale(color.r), scale(color.g), scale(color.b))
 }
 
-/// An effect rendered by the app, and how many cycles it has played.
 #[derive(Debug, Clone)]
 pub struct Animation {
     effect: LightingEffect,
@@ -48,7 +41,6 @@ pub struct Animation {
 }
 
 impl Animation {
-    /// `None` when the firmware animates `effect` on its own.
     pub fn new(effect: &LightingEffect) -> Option<Self> {
         cycle_seconds(effect).map(|_| Self {
             effect: effect.clone(),
@@ -60,8 +52,7 @@ impl Animation {
         &self.effect
     }
 
-    /// Switch to the animation `next`, without a jump when only the settings
-    /// of the same effect changed.
+    /// Switch to the animation `next` when only the settings of the same effect changed
     pub fn replace_with(&mut self, next: Animation) {
         if std::mem::discriminant(&self.effect) == std::mem::discriminant(&next.effect) {
             self.effect = next.effect;
@@ -76,7 +67,7 @@ impl Animation {
         }
     }
 
-    /// Colour of the whole keyboard right now.
+    /// Colour of the whole keyboard
     pub fn color(&self) -> RgbColor {
         let position = self.cycles.fract();
         let LightingEffect::Breathing {

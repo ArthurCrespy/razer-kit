@@ -6,7 +6,7 @@ const ROW_UNITS = 15;
 const layouts = {};
 let rows = [];
 
-/** Load the keyboard layouts once, before the first render. */
+// Must run once, before the first render
 export async function loadLayouts() {
   await Promise.all(Object.entries(LAYOUT_URLS).map(async ([id, url]) => {
     const res = await fetch(url);
@@ -15,19 +15,18 @@ export async function loadLayouts() {
   }));
 }
 
-/** Choose the physical layout every deck shows: "ansi" or "iso". */
+// `id` is "ansi" or "iso"
 export function selectLayout(id) {
   rows = layouts[id] ?? layouts.ansi;
 }
 
-/** Layout keys grouped by physical row, each with its index in the layout. */
 export function layoutRows(layout) {
   const grouped = [];
   layout.keys.forEach((key, index) => (grouped[key.row] ??= []).push({ ...key, index }));
   return grouped;
 }
 
-/** Markup of a row, with `gapHtml(units)` wherever no key of that row sits. */
+// Markup of a row, with `gapHtml(units)` wherever no key of that row sits
 export function rowHtml(row, keyHtml, gapHtml) {
   let col = 0;
   const cells = row.map((key) => {
@@ -38,7 +37,6 @@ export function rowHtml(row, keyHtml, gapHtml) {
   return cells.join("") + (col < ROW_UNITS ? gapHtml(ROW_UNITS - col) : "");
 }
 
-/** Every key of the selected layout, in order. */
 export const layoutKeys = () => rows.flat();
 
 export const keyName = (key) => key.label.trim() || key.id;
@@ -46,9 +44,8 @@ export const keyName = (key) => key.label.trim() || key.id;
 const shapeClass = (key) => (key.shape ? `app-key-${key.shape}` : "");
 
 /**
- * KeyboardDeck markup. `describe(key)` returns
- * `{ led?, className?, pressed?, disabled?, aria? }`; with `interactive`, keys are buttons
- * carrying `data-key="<layout id>"`.
+ * KeyboardDeck markup. `describe(key)` returns `{ led?, className?, pressed?, disabled?, aria? }`
+ * With `interactive`, keys are buttons carrying `data-key="<layout id>"`
  */
 export function deckHtml({ describe, interactive = false, label, style = "" }) {
   const keyHtml = (key) => {
@@ -70,7 +67,6 @@ export function deckHtml({ describe, interactive = false, label, style = "" }) {
   `;
 }
 
-/** The unlit silhouette shown while no device is connected. */
 export function silhouetteHtml() {
   const keyHtml = (key) => `<span class="${shapeClass(key)}" style="flex-grow: ${key.w}"></span>`;
   const gapHtml = (units) => `<i class="app-key-gap" style="flex-grow: ${units}"></i>`;

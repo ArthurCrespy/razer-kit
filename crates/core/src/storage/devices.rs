@@ -7,8 +7,7 @@ use crate::features::lighting::LightingEffect;
 
 use super::devices_path;
 
-/// Physical key arrangement of a keyboard. It decides which LEDs the custom
-/// effect can reach. The hardware does not report it.
+/// Physical key arrangement of a keyboard. It decides which LEDs the custom effect can reach
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyboardLayout {
@@ -78,7 +77,7 @@ impl DeviceStore {
         }
     }
 
-    /// Returns false when the device has never been seen.
+    /// Returns false when the device has never been seen before
     pub fn set_keyboard_layout(&mut self, pid: u16, layout: KeyboardLayout) -> bool {
         let Some(s) = self.devices.get_mut(&format_pid(pid)) else {
             return false;

@@ -21,7 +21,7 @@ const FRAME_MS = 33;
 const ledAt = (keys, led) => keys.find((k) => k.row === led[0] && k.col === led[1]);
 const sameColor = (led, [r, g, b]) => led != null && led.r === r && led.g === g && led.b === b;
 
-/** Custom effect keys with `led` painted in `rgb`, or turned off when `rgb` is null. */
+// Custom effect keys with `led` painted in `rgb`, or turned off when `rgb` is null
 export function paintKey(keys, led, rgb) {
   const others = keys.filter((k) => k.row !== led[0] || k.col !== led[1]);
   if (!rgb) return others;
@@ -50,8 +50,6 @@ export function mountLighting(root) {
     editing = false;
     syncDraftButtons(root);
   }
-
-  // ─── Markup ────────────────────────────────────────────────────────────────
 
   function deckStyle() {
     const halo = haloColor(draft.get().lighting, cycles);
@@ -180,8 +178,6 @@ export function mountLighting(root) {
     if (preview) setHtml(preview, previewHtml());
   }
 
-  // ─── Animation ─────────────────────────────────────────────────────────────
-
   function drawFrame(now) {
     frameRequest = requestAnimationFrame(drawFrame);
     if (lastFrame != null && now - lastFrame < FRAME_MS) return;
@@ -199,8 +195,6 @@ export function mountLighting(root) {
     });
     if (haloMoves(lighting)) deck.style.cssText = deckStyle();
   }
-
-  // ─── Interaction ───────────────────────────────────────────────────────────
 
   function change(patch) {
     commit(patch);
@@ -255,7 +249,7 @@ export function mountLighting(root) {
     }
   });
 
-  // Painting: the first key of a stroke decides whether it paints or erases.
+  // The first key of a stroke decides whether it paints or erases
   function paint(el) {
     const key = layoutKeys().find((k) => k.id === el.dataset.key);
     const rgb = stroke === "erase" ? null : controls.color1;
@@ -291,7 +285,7 @@ export function mountLighting(root) {
   window.addEventListener("pointercancel", endStroke);
   root.addEventListener("click", (event) => {
     const el = keyUnder(event);
-    // A keyboard press: pointer clicks were painted on pointerdown.
+    // A keyboard press: pointer clicks were painted on pointerdown
     if (!el || event.detail !== 0) return;
     startStroke(el);
     endStroke();

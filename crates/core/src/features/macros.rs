@@ -3,8 +3,6 @@ use uuid::Uuid;
 
 use crate::features::mapping::KeyCode;
 
-// ── Data model ────────────────────────────────────────────────────────────────
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MacroEvent {
@@ -31,8 +29,6 @@ impl Macro {
     }
 }
 
-// ── Recorder ─────────────────────────────────────────────────────────────────
-
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -47,7 +43,7 @@ use crate::error::RazerError;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::features::mapping::rdev_key_to_keycode;
 
-/// Events captured by one recording session.
+/// Events captured by one recording session
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[derive(Default)]
 struct Recording {
@@ -55,12 +51,8 @@ struct Recording {
     events: Vec<MacroEvent>,
 }
 
-/// The session currently receiving events, if any.
-///
 /// `rdev::listen` stores its callback in a process-wide global and can never be
-/// cancelled, so a single listen thread is shared by every session (spawning one
-/// per session would leak a thread + event tap each time and make the old taps
-/// feed the new callback, duplicating every recorded event).
+/// cancelled, so a single listen thread is shared by every session
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 static ACTIVE_RECORDING: Mutex<Option<Arc<Mutex<Recording>>>> = Mutex::new(None);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -68,7 +60,7 @@ static LISTENER_RUNNING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    // Never panic inside the OS event callback because of a poisoned lock.
+    // Never panic inside the OS event callback because of a poisoned lock
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -81,7 +73,7 @@ fn ensure_listener() -> Result<(), RazerError> {
         .name("macro-recorder".to_string())
         .spawn(|| {
             // rdev::listen only returns on failure (e.g. missing permission);
-            // clear the flag so the next recording attempt retries.
+            // clear the flag so the next recording attempt retries
             if let Err(e) = rdev::listen(on_listen_event) {
                 log::error!("macro recorder: rdev::listen failed: {e:?}");
             }
@@ -96,7 +88,7 @@ fn ensure_listener() -> Result<(), RazerError> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn on_listen_event(ev: rdev::Event) {
-    // Only key events are recorded; mouse moves/clicks must not create delays.
+    // Only key events are recorded; mouse moves/clicks must not create delays
     let event = match ev.event_type {
         rdev::EventType::KeyPress(k) => {
             rdev_key_to_keycode(k).map(|key| MacroEvent::KeyDown { key })
@@ -123,10 +115,6 @@ fn on_listen_event(ev: rdev::Event) {
     rec.events.push(event);
 }
 
-/// Records keyboard events via `rdev::listen`.
-///
-/// Call [`MacroRecorder::start`] to begin recording, then [`MacroRecorder::stop`]
-/// to finish and retrieve the captured [`Macro`].
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub struct MacroRecorder {
     session: Arc<Mutex<Recording>>,
@@ -134,8 +122,7 @@ pub struct MacroRecorder {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 impl MacroRecorder {
-    /// Start recording. Starts the shared listen thread on first use and
-    /// returns immediately.
+    /// Starts the shared listen thread on first use and returns immediately
     pub fn start() -> Result<Self, RazerError> {
         let session = Arc::new(Mutex::new(Recording::default()));
         *lock(&ACTIVE_RECORDING) = Some(Arc::clone(&session));
@@ -146,10 +133,6 @@ impl MacroRecorder {
         Ok(Self { session })
     }
 
-    /// Stop recording and return the captured macro.
-    ///
-    /// The returned macro has an empty name — the caller should set `name` before
-    /// persisting it.
     pub fn stop(self) -> Macro {
         self.detach();
         let events = std::mem::take(&mut lock(&self.session).events);
@@ -160,7 +143,6 @@ impl MacroRecorder {
         }
     }
 
-    /// Returns `true` while the recorder is still capturing events.
     pub fn is_recording(&self) -> bool {
         lock(&ACTIVE_RECORDING)
             .as_ref()
@@ -185,13 +167,9 @@ impl Drop for MacroRecorder {
     }
 }
 
-/// Number of macros currently being played back. While non-zero the key
-/// remapper lets events through untouched so a macro's simulated keystrokes
-/// cannot re-trigger mappings (or the macro itself).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 static PLAYING: AtomicUsize = AtomicUsize::new(0);
 
-/// Returns `true` while at least one macro is being played back.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn is_playing() -> bool {
     PLAYING.load(Ordering::SeqCst) > 0
@@ -215,14 +193,9 @@ impl Drop for PlayingGuard {
     }
 }
 
-// ── Player ────────────────────────────────────────────────────────────────────
-
-/// Plays back a [`Macro`] by simulating keyboard events.
 pub struct MacroPlayer;
 
 impl MacroPlayer {
-    /// Play a macro by simulating keyboard events synchronously.
-    ///
     /// This function blocks until all events have been dispatched.
     /// Call it from a dedicated thread to avoid blocking the main thread.
     pub fn play(m: &Macro) -> Result<(), crate::error::RazerError> {
@@ -257,8 +230,6 @@ impl MacroPlayer {
         Ok(())
     }
 }
-
-// ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod macros_tests {

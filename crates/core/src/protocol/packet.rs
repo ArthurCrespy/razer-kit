@@ -1,5 +1,4 @@
 /// 90-byte Razer USB HID packet
-/// Layout:
 /// - 0x00: status
 /// - 0x01: transaction_id
 /// - 0x02–0x03: remaining_packets (big-endian u16)

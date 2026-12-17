@@ -27,8 +27,6 @@ export function mountSettings(root) {
 
   const settings = () => state.get("settings");
 
-  // ─── Markup ────────────────────────────────────────────────────────────────
-
   const switchRow = (id, label, checked, disabled = false) => `
     <div class="rk-row">
       <span class="rk-row-label">${label}</span>
@@ -167,8 +165,6 @@ export function mountSettings(root) {
     syncLogTimer();
   }
 
-  // ─── HID log ───────────────────────────────────────────────────────────────
-
   async function refreshLog() {
     const channel = logChannel;
     try {
@@ -198,8 +194,6 @@ export function mountSettings(root) {
     }
   }
 
-  // ─── Interaction ───────────────────────────────────────────────────────────
-
   const guard = (fn) => async (el) => {
     try {
       await fn(el);
@@ -212,7 +206,7 @@ export function mountSettings(root) {
 
   async function loadExtras() {
     launchAtLogin = await api.getLaunchAtLogin().catch(() => false);
-    // Only wireless devices answer.
+    // Only wireless devices answer
     const results = await Promise.all(state.get("connectedDevices").map(({ product_id: pid }) =>
       api.getBattery(pid).then((battery) => [pid, battery], () => null)));
     batteries = Object.fromEntries(results.filter(Boolean));

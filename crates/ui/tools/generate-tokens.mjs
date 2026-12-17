@@ -1,4 +1,4 @@
-// Generates styles/tokens.css from design/tokens.json (the design system's source of truth).
+// Generates styles/tokens.css from design/tokens.json (the design system's source of truth)
 // Usage: npm run tokens
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ export function tokensToCss(tokens) {
   const dark = ["  color-scheme: dark;", ...themed.filter(isThemed).map((t) => declaration(t, "dark"))];
 
   return [
-    "/* Generated from design/tokens.json by tools/generate-tokens.mjs. Do not edit. */",
+    "/* Generated from design/tokens.json by tools/generate-tokens.mjs. Do not edit */",
     ":root {",
     ...light,
     "}",

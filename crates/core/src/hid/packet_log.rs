@@ -5,17 +5,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-/// Maximum number of entries kept per channel; the oldest one is dropped first.
 pub const HID_LOG_CAPACITY: usize = 1000;
 
-/// Every packet is logged, in one of two lists so that the continuous traffic
-/// does not push the commands out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
-    /// Packets sent for one action: effects, brightness, device information.
     Commands,
-    /// Packets sent all the time: animation frames and brightness reads.
     Stream,
 }
 
@@ -28,15 +23,12 @@ pub enum Direction {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HidLogEntry {
-    /// Unix time in milliseconds.
     pub at: u64,
     pub direction: Direction,
     pub pid: u16,
-    /// Packet bytes as upper-case hex pairs separated by spaces.
     pub hex: String,
 }
 
-/// Bounded packet log, disabled by default. Disabling clears it.
 pub struct HidLog {
     enabled: AtomicBool,
     commands: Mutex<VecDeque<HidLogEntry>>,
@@ -64,7 +56,6 @@ impl HidLog {
         self.enabled.load(Ordering::SeqCst)
     }
 
-    /// Record a packet; does nothing while the log is disabled.
     pub fn record(&self, channel: Channel, direction: Direction, pid: u16, bytes: &[u8]) {
         if !self.is_enabled() {
             return;
@@ -90,7 +81,6 @@ impl HidLog {
         });
     }
 
-    /// Entries of a channel, oldest first.
     pub fn entries(&self, channel: Channel) -> Vec<HidLogEntry> {
         self.lock(channel).iter().cloned().collect()
     }
@@ -110,7 +100,7 @@ impl Default for HidLog {
     }
 }
 
-/// Log fed by every packet a [`RazerDevice`](super::RazerDevice) exchanges.
+/// Log fed by every packet a [`RazerDevice`](super::RazerDevice) exchanges
 pub static HID_LOG: HidLog = HidLog::new();
 
 #[cfg(test)]

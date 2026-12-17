@@ -34,7 +34,7 @@ export function rgbToHsv(r, g, b) {
   return [h, s, max];
 }
 
-/** Saturation/value area, hue bar and hex field. `onChange` receives `[r, g, b]`. */
+// `onChange` receives `[r, g, b]`
 export function createColorPicker({ initial, onChange }) {
   const container = document.createElement("div");
   container.className = "cp";

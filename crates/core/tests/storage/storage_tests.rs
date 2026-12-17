@@ -5,7 +5,7 @@ use razer_kit_core::features::lighting::{ColorMode, LightingEffect, WaveDirectio
 use razer_kit_core::storage::devices::{DeviceState, DeviceStore, KeyboardLayout};
 use razer_kit_core::storage::settings::Settings;
 
-// A single mutex guards HOME mutation so tests run sequentially.
+// A single mutex guards HOME mutation so tests run sequentially
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 struct TempHome {
@@ -44,10 +44,6 @@ impl Drop for TempHome {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Settings tests
-// ---------------------------------------------------------------------------
 
 #[test]
 fn settings_default_when_file_absent() {
@@ -152,10 +148,6 @@ fn settings_patch_and_reset_persist() {
     assert!(!loaded.hid_log);
     assert_eq!(loaded.active_profile_id, Some(id));
 }
-
-// ---------------------------------------------------------------------------
-// DeviceStore tests
-// ---------------------------------------------------------------------------
 
 fn full_device_state() -> DeviceState {
     DeviceState {

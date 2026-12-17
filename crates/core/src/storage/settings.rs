@@ -40,8 +40,8 @@ impl Default for Settings {
     }
 }
 
-/// Partial update of the preferences. `active_profile_id` is deliberately
-/// absent: only applying or deleting a profile changes it.
+/// Partial update of the preferences. `active_profile_id` is deliberately absent:
+/// only applying or deleting a profile changes it
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SettingsPatch {
@@ -71,7 +71,7 @@ impl Settings {
         std::fs::write(&path, s).map_err(|e| RazerError::ProfileError(e.to_string()))
     }
 
-    /// Apply the fields present in `patch`, leaving the others untouched.
+    /// Apply the fields present in `patch`, leaving the others untouched
     pub fn apply_patch(&mut self, patch: &SettingsPatch) {
         if let Some(v) = patch.dont_ask_save_new_device {
             self.dont_ask_save_new_device = v;
@@ -93,7 +93,7 @@ impl Settings {
         }
     }
 
-    /// Put every preference back to its default, keeping the active profile.
+    /// Put every preference back to its default, keeping the active profile
     pub fn reset_preferences(&mut self) {
         *self = Self {
             active_profile_id: self.active_profile_id,

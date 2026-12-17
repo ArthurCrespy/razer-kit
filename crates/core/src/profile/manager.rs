@@ -8,8 +8,8 @@ use super::profile::{DeviceProfile, Profile};
 
 pub struct ProfileManager;
 
-/// The `DeviceProfile` to apply to a device that just connected: only when
-/// `apply_on_connect` is on and the active profile contains that pid.
+/// The `DeviceProfile` to apply to a device that just connected: only when `apply_on_connect`
+/// is on and the active profile contains that pid
 pub fn profile_to_apply_on_connect(
     apply_on_connect: bool,
     active: Option<&Profile>,
@@ -22,14 +22,13 @@ pub fn profile_to_apply_on_connect(
 }
 
 impl ProfileManager {
-    /// Create a new profile seeded with one device's defaults.
+    /// Create a new profile seeded with one device's defaults
     pub fn new_with_device(name: impl Into<String>, pid: u16) -> Profile {
         let mut p = Profile::new(name);
         p.devices.insert(pid, DeviceProfile::default_for(pid));
         p
     }
 
-    /// Apply a single `DeviceProfile` to a `RazerDevice` (VARSTORE, persistent).
     pub fn apply_device_profile(
         device: &RazerDevice,
         dp: &DeviceProfile,
@@ -52,11 +51,6 @@ impl ProfileManager {
         Ok(())
     }
 
-    /// Apply every device in the profile that has a matching `RazerDevice` in `devices`.
-    /// Silently skips PIDs that aren't currently connected. A failure on one
-    /// device is logged and does not prevent the remaining devices from being
-    /// applied; an error is returned only when no device could be applied.
-    /// Returns the list of PIDs that were successfully applied.
     pub fn apply_profile<'a, F>(profile: &Profile, mut resolve: F) -> Result<Vec<u16>, RazerError>
     where
         F: FnMut(u16) -> Option<&'a RazerDevice>,

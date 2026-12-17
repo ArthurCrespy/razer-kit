@@ -90,8 +90,6 @@ fn sample_profile_two_devices() -> Profile {
     p
 }
 
-// ── struct shape ────────────────────────────────────────────────────────────
-
 #[test]
 fn new_profile_has_uuid_id_and_timestamps() {
     let p = Profile::new("test");
@@ -178,8 +176,6 @@ fn painted_keys_survive_other_effects_and_the_disk() {
     assert_eq!(back.custom_keys, keys);
 }
 
-// ── JSON round-trip ──────────────────────────────────────────────────────────
-
 #[test]
 fn profile_json_roundtrip_two_devices() {
     let original = sample_profile_two_devices();
@@ -198,8 +194,6 @@ fn profile_json_roundtrip_two_devices() {
     assert_eq!(dp_mouse.poll_rate, Some(0x01));
     assert_eq!(dp_mouse.key_mappings.len(), 1);
 }
-
-// ── file storage ────────────────────────────────────────────────────────────
 
 #[test]
 fn save_and_load_round_trip() {
@@ -237,8 +231,6 @@ fn delete_is_idempotent() {
     assert!(storage::load_profile(p.id).is_err());
 }
 
-// ── apply_profile skip path ──────────────────────────────────────────────────
-
 #[test]
 fn apply_profile_skips_unresolved_pids() {
     let profile = sample_profile_two_devices();
@@ -249,8 +241,6 @@ fn apply_profile_skips_unresolved_pids() {
     .unwrap();
     assert!(applied.is_empty());
 }
-
-// ── export / import ──────────────────────────────────────────────────────────
 
 #[test]
 fn export_then_import_with_free_id_keeps_the_id() {

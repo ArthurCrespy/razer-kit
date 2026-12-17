@@ -14,7 +14,7 @@ import {
 
 const HOLD_KEYS = ["ControlRight", "AltGr", "ShiftRight", "MetaRight", "CapsLock", "Function"];
 
-/** Key and layer to open next, set by the "Assigned to" link of a macro. */
+// Key and layer to open next, set by the "Assigned to" link of a macro
 let target = { layer: "standard", source: "CapsLock" };
 
 export function openMapping(layer, source) {
@@ -44,12 +44,10 @@ export function mountRemap(root) {
 
   const layerName = () => (target.layer === "standard" ? "Standard" : "Hypershift");
 
-  // ─── Markup ────────────────────────────────────────────────────────────────
-
   function describeKey(key) {
     const source = toKeyCode(key.id);
     const name = keyName(key);
-    // Fn and Menu either never reach the system or have no key code to map.
+    // Fn and Menu either never reach the system or have no key code to map
     if (!source || source === "Function") return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
     if (source === holdKey()) return { className: "rk-key-dim", disabled: true, aria: `${name}, Hypershift key` };
     const mapped = findMapping(mappings(), target.layer, source) != null;
@@ -204,8 +202,6 @@ export function mountRemap(root) {
     setHtml(root.querySelector("[data-editor]"), editorHtml());
   }
 
-  // ─── Interaction ───────────────────────────────────────────────────────────
-
   function record() {
     if (cancelCapture) {
       cancelCapture();
@@ -290,7 +286,7 @@ export function mountRemap(root) {
     if (!draft.get()) return;
     const previous = last;
     last = shown();
-    // Something else changed, like the brightness: keep the mapping being edited.
+    // Something else changed, like the brightness: keep the mapping being edited
     if (last.every((value, i) => value === previous[i])) {
       syncDraftButtons(root);
       return;

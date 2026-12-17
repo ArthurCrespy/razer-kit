@@ -27,8 +27,6 @@ const VIEWS = {
   settings: { label: "Settings", mount: mountSettings },
 };
 
-// ─── Shell ────────────────────────────────────────────────────────────────────
-
 function navItemHtml(id) {
   const current = state.get("currentView") === id ? ' aria-current="page"' : "";
   return `<button type="button" class="rk-nav-item" data-action="navigate" data-value="${id}" data-focus="nav-${id}"${current}>${icon(id)}${VIEWS[id].label}</button>`;
@@ -37,7 +35,7 @@ function navItemHtml(id) {
 function devicesHtml() {
   const selected = currentPid();
   const pids = state.get("connectedDevices").map((d) => d.product_id);
-  // A profile can be edited while its device is unplugged.
+  // A profile can be edited while its device is unplugged
   if (selected != null && !pids.includes(selected)) pids.push(selected);
   if (!pids.length) {
     return `<button type="button" class="rk-device rk-device-empty" data-action="navigate" data-value="lighting">${icon("plus")}Plug in a device</button>`;
@@ -97,8 +95,6 @@ function renderShell() {
   });
 }
 
-// ─── Views ────────────────────────────────────────────────────────────────────
-
 let mounted = { id: null, view: null };
 
 function renderView() {
@@ -129,8 +125,6 @@ function scheduleRender() {
   });
 }
 
-// ─── Theme ────────────────────────────────────────────────────────────────────
-
 const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 
 function applyTheme() {
@@ -139,8 +133,6 @@ function applyTheme() {
 }
 
 const applyLayout = () => selectLayout(knownState(currentPid())?.keyboard_layout);
-
-// ─── Data ─────────────────────────────────────────────────────────────────────
 
 async function refreshDevices() {
   const [connected, known] = await Promise.all([api.getDevices(), api.getAllDeviceStates()]);
@@ -151,8 +143,6 @@ async function refreshDevices() {
 async function refreshAccessibility() {
   state.set("accessibilityGranted", await api.checkAccessibilityPermission());
 }
-
-// ─── Prompts ──────────────────────────────────────────────────────────────────
 
 async function promptEnroll(pid) {
   const profile = activeProfile();
@@ -171,7 +161,7 @@ async function promptEnroll(pid) {
   if (dialog.elements.dontAsk.checked) {
     state.set("settings", await api.updateSettings({ dont_ask_save_new_device: true }));
   }
-  // The profile may have changed while the dialog was open.
+  // The profile may have changed while the dialog was open
   const latest = findProfile(profile.id);
   if (!confirmed || !latest || latest.devices?.[pid]) return;
   await storeProfile({ ...latest, devices: { ...latest.devices, [pid]: defaultDeviceProfile(pid, knownState(pid)) } });
@@ -188,8 +178,6 @@ async function promptAccessibility() {
   });
   if (open) await api.openAccessibilitySettings();
 }
-
-// ─── Boot ─────────────────────────────────────────────────────────────────────
 
 const BRIGHTNESS_POLL_MS = 1000;
 
@@ -223,7 +211,7 @@ function wireEvents() {
     syncDraft();
   }));
 
-  // The tray also wrote the change into the active profile.
+  // The tray also wrote the change into the active profile
   api.listen("lighting-changed", guard(async () => {
     await Promise.all([refreshProfiles(), refreshDevices()]);
     syncDraft();

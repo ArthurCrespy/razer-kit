@@ -1,6 +1,6 @@
 import { reportError } from "../api.js";
 
-/** Copy `text` and let `button` show `done` (trusted HTML) for a moment. */
+// `done` is trusted HTML, shown by `button` for a moment
 export async function copyFrom(button, text, done) {
   try {
     await navigator.clipboard.writeText(text);

@@ -2,12 +2,12 @@ use super::packet::RazerPacket;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RazerStatus {
-    New,         // 0x00
-    Busy,        // 0x01
-    Ok,          // 0x02
-    Fail,        // 0x03
-    Timeout,     // 0x04
-    Unsupported, // 0x05
+    New,
+    Busy,
+    Ok,
+    Fail,
+    Timeout,
+    Unsupported,
     Unknown(u8),
 }
 

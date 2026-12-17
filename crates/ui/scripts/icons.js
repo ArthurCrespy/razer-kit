@@ -30,7 +30,6 @@ const PATHS = {
 
 const STROKES = { keyboard: 1.6, mouse: 1.6, chevron: 2, arrow: 2, plus: 2, check: 2.2 };
 
-/** Inline SVG markup for a design system icon; it takes the current text colour. */
 export function icon(name, size = null) {
   const dimensions = size ? ` width="${size}" height="${size}"` : "";
   return `<svg${dimensions} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${STROKES[name] ?? 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;

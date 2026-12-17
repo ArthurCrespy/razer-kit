@@ -1,5 +1,5 @@
-//! Leaves the devices in their saved state when the app quits: a device keeps
-//! showing the last effect it received, even an unsaved preview (NOSTORE).
+//! Leaves the devices in their saved state when the app quits: a device keeps showing the last effect it received,
+//! even an unsaved preview (NOSTORE)
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
@@ -10,7 +10,7 @@ use razer_kit_core::storage::devices::DeviceState;
 
 use crate::commands::{self, AppState};
 
-/// The devices that received a preview since their profile was last applied.
+/// The devices that received a preview since their profile was last applied
 #[derive(Default)]
 pub struct Previews(Mutex<HashSet<u16>>);
 
@@ -32,15 +32,14 @@ impl Previews {
     }
 }
 
-/// What to send to a device; `None` leaves that part as it is.
+/// What to send to a device; `None` leaves that part as it is
 #[derive(Debug, Default, PartialEq)]
 struct Look {
     lighting: Option<LightingEffect>,
     brightness: Option<u8>,
 }
 
-/// The saved look of `pid`: the one of the active profile, else the last one
-/// stored on the device.
+/// The saved look of `pid`: the one of the active profile, else the last one stored on the device
 fn saved_look(active: Option<&Profile>, known: Option<&DeviceState>, pid: u16) -> Look {
     if let Some(dp) = active.and_then(|p| p.devices.get(&pid)) {
         return Look {
@@ -54,9 +53,8 @@ fn saved_look(active: Option<&Profile>, known: Option<&DeviceState>, pid: u16) -
     })
 }
 
-/// The look to leave on each device: previewed ones go back to their saved
-/// look, the other animated ones get the firmware version of their effect so
-/// that they do not stay frozen on the last frame.
+/// Previewed devices go back to their saved look, the other animated ones get the firmware version of their effect so
+/// that they do not stay frozen on the last frame
 fn looks_to_leave(
     animated: Vec<(u16, LightingEffect)>,
     previewed: HashSet<u16>,

@@ -1,4 +1,3 @@
-/** Pure operations on macro events and on the macros of a device profile. */
 import { keyLabel } from "./keys.js";
 
 export const DEFAULT_DELAY_MS = 50;
@@ -27,5 +26,4 @@ export function moveEvent(events, index, step) {
   return moved;
 }
 
-/** Mappings that run the macro `id`. */
 export const macroMappings = (mappings, id) => mappings.filter((m) => m.action?.run_macro === id);

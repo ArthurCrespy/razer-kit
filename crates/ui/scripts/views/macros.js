@@ -12,7 +12,7 @@ import { openMapping } from "./remap.js";
 
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-// While recording, keys belong to the macro: they must not press the buttons.
+// While recording, keys belong to the macro: they must not press the buttons
 const swallow = (event) => {
   event.preventDefault();
   event.stopPropagation();
@@ -30,8 +30,6 @@ export function mountMacros(root) {
 
   const updateMacro = (patch) =>
     draft.update({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
-
-  // ─── Markup ────────────────────────────────────────────────────────────────
 
   function listHtml() {
     return macros().map((m) => {
@@ -136,8 +134,6 @@ export function mountMacros(root) {
       `);
     }
   }
-
-  // ─── Interaction ───────────────────────────────────────────────────────────
 
   function add(macro) {
     selectedId = macro.id;

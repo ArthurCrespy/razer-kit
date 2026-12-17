@@ -16,7 +16,7 @@ export function profilePickerHtml() {
   `;
 }
 
-/** Without any profile there is nothing to pick: go where one can be created. */
+// Without any profile there is nothing to pick: go where one can be created
 export function openProfileMenu(button) {
   if (!state.get("profiles").length) {
     state.set("currentView", "profiles");

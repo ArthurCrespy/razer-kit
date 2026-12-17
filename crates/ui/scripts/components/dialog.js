@@ -3,9 +3,8 @@ import { esc } from "../utils/dom.js";
 let nextId = 0;
 
 /**
- * A modal question with two answers. `body` is trusted HTML: escape values.
- * Resolves to `{ confirmed, dialog }`, the dialog element being kept so the
- * caller can read its fields.
+ * A modal question with two answers. `body` is trusted HTML: escape values
+ * Resolves to `{ confirmed, dialog }`, the dialog element being kept so the caller can read its fields
  */
 export function openDialog({ title, body, confirmLabel, dismissLabel = "Cancel", danger = false, connected = false }) {
   return new Promise((resolve) => {
@@ -72,7 +71,7 @@ export async function confirmDialog({ message, ...options }) {
   return confirmed;
 }
 
-/** Ask for a name. Resolves to the trimmed text, or null when dismissed or empty. */
+// Resolves to the trimmed text, or null when dismissed or empty
 export async function promptDialog({ label = "Name", initial = "", ...options }) {
   const { confirmed, dialog } = await openDialog({
     ...options,

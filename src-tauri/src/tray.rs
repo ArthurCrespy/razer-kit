@@ -25,8 +25,8 @@ const ID_EFFECT_SPECTRUM: &str = "effect_spectrum";
 const ID_EFFECT_BREATHING: &str = "effect_breathing";
 const ID_EFFECT_OFF: &str = "effect_off";
 
-/// macOS tints the icon itself. Elsewhere the panel colour is unknown, so the
-/// icon uses a grey with at least 3:1 contrast on both black and white.
+/// macOS tints the icon itself
+/// Elsewhere the panel colour is unknown, so the icon uses a grey with at least 3:1 contrast on both black and white
 const TINTED_BY_SYSTEM: bool = cfg!(target_os = "macos");
 const PANEL_GREY: [u8; 3] = [0x8d, 0x8f, 0x8a];
 
@@ -63,7 +63,7 @@ impl TrayState {
     }
 }
 
-/// `icon` with every pixel in `color`, transparency kept.
+/// `icon` with every pixel in `color`, transparency kept
 fn tint(icon: &Image<'_>, [r, g, b]: [u8; 3]) -> Image<'static> {
     let rgba = icon
         .rgba()
@@ -75,14 +75,12 @@ fn tint(icon: &Image<'_>, [r, g, b]: [u8; 3]) -> Image<'static> {
     Image::new_owned(rgba, icon.width(), icon.height())
 }
 
-/// Menu items kept in managed state: on Linux a tray menu cannot be replaced
-/// once set, so its items are changed in place.
+/// On Linux a tray menu cannot be replaced once set, so its items are kept in managed state and changed in place
 pub struct TrayHandles {
     status: MenuItem<Wry>,
     profiles: Submenu<Wry>,
 }
 
-/// One row of the Profiles submenu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ProfileEntry {
     id: String,
@@ -91,8 +89,7 @@ struct ProfileEntry {
     enabled: bool,
 }
 
-/// Rows of the Profiles submenu: profiles by name with the active one checked,
-/// or a disabled placeholder when there are none.
+/// Profiles by name with the active one checked, or a disabled placeholder when there are none
 fn profile_entries(profiles: &[(Uuid, String)], active: Option<Uuid>) -> Vec<ProfileEntry> {
     if profiles.is_empty() {
         return vec![ProfileEntry {
@@ -182,7 +179,6 @@ fn build_tray(app: &AppHandle<Wry>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Show or hide the tray icon.
 pub fn set_visible(app: &AppHandle<Wry>, visible: bool) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         if let Err(e) = tray.set_visible(visible) {
@@ -191,9 +187,7 @@ pub fn set_visible(app: &AppHandle<Wry>, visible: bool) {
     }
 }
 
-/// Bring the icon, the status label and the Profiles list up to date. Reads the app
-/// state first and only then touches the menu, so no `AppState` mutex is held
-/// while calling menu APIs.
+/// Reads the app state first and only then touches the menu, so no `AppState` mutex is held while calling menu APIs
 pub fn refresh(app: &AppHandle<Wry>) {
     let Some(handles) = app.try_state::<TrayHandles>() else {
         return;
@@ -256,7 +250,6 @@ fn rebuild_profiles(
     Ok(())
 }
 
-/// Show and focus the main window.
 pub fn show_main_window(app: &AppHandle<Wry>) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -284,7 +277,7 @@ fn handle_menu_event(app: &AppHandle<Wry>, id: &str) {
     }
 }
 
-/// Applying a profile talks to the devices, so it runs off the main thread.
+/// Applying a profile talks to the devices, so it runs off the main thread
 fn apply_profile_from_tray(app: &AppHandle<Wry>, profile_id: String) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -358,7 +351,7 @@ fn apply_quick_effect(app: &AppHandle<Wry>, effect: QuickEffect) {
             }
         }
     }
-    // Notify the webview so the lighting panel reflects the tray change.
+    // Notify the webview so the lighting panel reflects the tray change
     if let Err(e) = app.emit(
         "lighting-changed",
         serde_json::json!({ "effect": effect_name, "source": "tray" }),

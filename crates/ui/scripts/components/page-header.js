@@ -18,7 +18,7 @@ export function draftButtonsHtml() {
   `;
 }
 
-/** Keep Discard and Save in step with the draft without re-rendering the page. */
+// Keep Discard and Save in step with the draft without re-rendering the page
 export function syncDraftButtons(root) {
   const discard = root.querySelector('[data-action="discard"]');
   if (discard) discard.disabled = !draft.isDirty();
@@ -26,7 +26,6 @@ export function syncDraftButtons(root) {
   if (save) save.disabled = !canSave();
 }
 
-/** Shown on the pages whose content only exists inside a profile. */
 export function noProfileHtml(message) {
   return `
     <section class="rk-card">
@@ -38,7 +37,6 @@ export function noProfileHtml(message) {
   `;
 }
 
-/** `onAction` handlers shared by the pages that edit the current device. */
 export const editorActions = {
   discard: () => discardDraft(),
   save: () => saveToDevice(),

@@ -22,7 +22,6 @@ pub struct Profile {
 pub struct DeviceProfile {
     pub pid: u16,
     pub lighting: LightingEffect,
-    /// The painted keys, kept here while `lighting` is not the custom effect.
     #[serde(default)]
     pub custom_keys: Vec<KeyColor>,
     pub brightness: u8,
@@ -75,7 +74,7 @@ impl DeviceProfile {
         }
     }
 
-    /// Change the effect without losing the painted keys of a custom one.
+    /// Change the effect without losing the painted keys of a custom one
     pub fn set_lighting(&mut self, lighting: LightingEffect) {
         let custom = matches!(lighting, LightingEffect::Custom { .. });
         let previous = std::mem::replace(&mut self.lighting, lighting);
@@ -87,10 +86,6 @@ impl DeviceProfile {
     }
 }
 
-/// Current wall-clock time as a Unix-epoch seconds string.
-///
-/// Stored timestamps are opaque strings; the frontend's `relativeTime` accepts
-/// both this format and ISO 8601.
 pub fn now_iso() -> String {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

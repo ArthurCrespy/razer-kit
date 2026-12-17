@@ -9,7 +9,7 @@ export const groupHtml = (title, body) => `
   </section>
 `;
 
-/** A row holding a segmented control. `options` are `[id, label]` pairs. */
+// `options` are `[id, label]` pairs
 export const segmentedRowHtml = (action, label, options, selected) => `
   <div class="rk-row">
     <span class="rk-row-label">${label}</span>

@@ -1,9 +1,3 @@
-/**
- * Conversions between the lighting controls and the backend `LightingEffect`
- * JSON shape (serde internally tagged on `type`), plus the default
- * `DeviceProfile` used when enrolling a device in a profile.
- */
-
 export const EFFECTS = [
   { id: "static", label: "Static", color: true },
   { id: "breathing", label: "Breathing", color: true, colorMode: true, speeds: 4 },
@@ -38,7 +32,7 @@ export const defaultControls = () => ({
   keys: [],
 });
 
-/** Build a backend `LightingEffect` from the lighting controls. */
+// The backend `LightingEffect` is serde internally tagged on `type`
 export function controlsToLighting(c) {
   const [r, g, b] = c.color1;
   const [r2, g2, b2] = c.color2;
@@ -63,7 +57,6 @@ export function controlsToLighting(c) {
   }
 }
 
-/** Controls fields described by a backend `LightingEffect`. */
 export function lightingToControls(l) {
   if (!l || typeof l.type !== "string") return {};
   const out = { effect: l.type };
@@ -77,18 +70,18 @@ export function lightingToControls(l) {
   return out;
 }
 
-/** `DeviceProfile` fields to change for a new effect: the painted keys of a custom one are never lost. */
+// `DeviceProfile` fields to change for a new effect: the painted keys of a custom one are never lost
 export function lightingPatch(profile, lighting) {
   if (lighting.type === "custom") return { lighting, custom_keys: [] };
   const { lighting: previous, custom_keys: kept = [] } = profile;
   return { lighting, custom_keys: previous.type === "custom" ? previous.keys : kept };
 }
 
-/** Controls of a `DeviceProfile`, its painted keys included whatever its effect. */
+// Controls of a `DeviceProfile`, its painted keys included whatever its effect
 export const profileToControls = (profile) =>
   ({ ...defaultControls(), keys: profile?.custom_keys ?? [], ...lightingToControls(profile?.lighting) });
 
-/** The device counts speed from 1 (fast) up to 3 or 4 (slow); the slider goes the other way. */
+// The device counts speed from 1 (fast) up to 3 or 4 (slow); the slider goes the other way
 export const speedToSlider = (speed, speeds) => speeds + 1 - Math.min(speed, speeds);
 export const sliderToSpeed = (value, speeds) => speeds + 1 - value;
 
@@ -98,7 +91,6 @@ export const percentToLevel = (percent) => Math.round((percent / 100) * 255);
 export const rgbToHex = (rgb) =>
   `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 
-/** Name of the preset swatch matching `rgb`, or null for a custom colour. */
 export const swatchName = (rgb) =>
   SWATCHES.find((swatch) => rgbToHex(swatch.rgb) === rgbToHex(rgb))?.name ?? null;
 
@@ -109,10 +101,7 @@ export function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/**
- * Default `DeviceProfile` for `pid`, seeded from its last known device state
- * (a `DeviceStateDto`) when available.
- */
+// `ds` is the last known state of the device, a `DeviceStateDto`
 export function defaultDeviceProfile(pid, ds = null) {
   const [dpiX, dpiY] = ds?.last_dpi ?? [null, null];
   return {

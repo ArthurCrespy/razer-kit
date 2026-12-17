@@ -1,7 +1,4 @@
-/**
- * Returns a human-readable relative time string.
- * Accepts a unix timestamp (number or numeric string) or an ISO date string.
- */
+// Accepts a unix timestamp (number or numeric string) or an ISO date string
 export function relativeTime(s) {
   if (s == null) return "—";
 
@@ -16,7 +13,7 @@ export function relativeTime(s) {
 
   if (isNaN(ts)) return String(s);
 
-  const diff = (Date.now() - ts) / 1000; // seconds ago
+  const diff = (Date.now() - ts) / 1000;
 
   if (diff < 30) return "just now";
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;

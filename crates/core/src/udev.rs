@@ -8,20 +8,19 @@ const RULES_DIRS: [&str; 3] = [
     "/lib/udev/rules.d",
 ];
 
-/// Whether the razer-kit udev rules are installed in one of the standard
-/// rules directories.
+/// Whether the razer-kit udev rules are installed in one of the standard rules directories
 pub fn udev_rules_installed() -> bool {
     let dirs: Vec<&Path> = RULES_DIRS.iter().map(Path::new).collect();
     udev_rules_installed_in(&dirs)
 }
 
-/// Whether `71-razer-kit.rules` exists in one of `dirs`.
+/// Whether `71-razer-kit.rules` exists in one of `dirs`
 pub fn udev_rules_installed_in(dirs: &[&Path]) -> bool {
     dirs.iter().any(|dir| dir.join(RULES_FILE).is_file())
 }
 
-/// Shell command that installs the bundled udev rules and reloads udev.
-/// It carries the rules itself, so it works without the source checkout.
+/// Shell command that installs the bundled udev rules and reloads udev
+/// It carries the rules itself, so it works without the source checkout
 pub fn udev_install_command() -> String {
     install_command_for(RULES)
 }
@@ -38,7 +37,7 @@ fn install_command_for(rules: &str) -> String {
         .map(shell_quote)
         .collect();
     format!(
-        "printf '%s\\n' {} | sudo tee {}/{RULES_FILE} >/dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger",
+        "printf '%s\\n' {} | sudo tee {}/{RULES_FILE} > /dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger",
         lines.join(" "),
         RULES_DIRS[0],
     )
@@ -53,7 +52,7 @@ mod tests {
         let cmd = install_command_for("# comment\nA==\"1\"\n\nB==\"it's\"\n");
         assert_eq!(
             cmd,
-            "printf '%s\\n' 'A==\"1\"' 'B==\"it'\\''s\"' | sudo tee /etc/udev/rules.d/71-razer-kit.rules >/dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger"
+            "printf '%s\\n' 'A==\"1\"' 'B==\"it'\\''s\"' | sudo tee /etc/udev/rules.d/71-razer-kit.rules > /dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger"
         );
     }
 

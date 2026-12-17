@@ -120,22 +120,14 @@ pub fn run() {
         });
 }
 
-/// The window starts hidden; it is shown unless the app was asked to start
-/// minimized and the menu bar icon is there to bring it back.
+/// The window starts hidden; it is shown unless the app was asked to start minimized and the menu bar icon is there to
+/// bring it back
 fn show_window_on_start(start_minimized: bool, show_in_menu_bar: bool) -> bool {
     !(start_minimized && show_in_menu_bar)
 }
 
-/// Start the background hotplug poller. `DeviceManager::start_polling`
-/// spawns its own thread, events are re-broadcast to the webview on the
-/// `device-event` channel so the frontend can update its device list
-/// without polling itself.
-///
-/// On connect the device state is upserted in the `DeviceStore` (preserving
-/// existing `last_*` fields) and persisted to disk.
-/// On disconnect the `connected` flag is set to false and persisted.
-/// Both events also emit a `device-state-changed` event carrying the updated
-/// `DeviceStateDto` so the frontend can react without polling.
+/// `DeviceManager::start_polling` spawns its own thread; its events are persisted in the `DeviceStore` and re-broadcast
+/// to the webview as `device-event` and `device-state-changed`, so the frontend does not poll for devices
 fn spawn_hotplug(handle: &tauri::AppHandle) {
     let app_for_event = handle.clone();
     let app_for_state = handle.clone();
@@ -143,7 +135,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
     let guard = state
         .device_manager
         .start_polling(Duration::from_secs(3), move |event| {
-            // ── 1. Emit the legacy device-event (existing frontend contract) ──
+            // Legacy event, part of the existing frontend contract
             let payload = match &event {
                 DeviceEvent::Connected(info) => DeviceEventPayload::Connected {
                     product_id: info.product_id,
@@ -161,15 +153,14 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                 log::warn!("failed to emit device-event: {e}");
             }
 
-            // ── 2. Persist device state + emit device-state-changed ──────────
             let app_state = app_for_state.state::<AppState>();
             match event {
                 DeviceEvent::Connected(info) => {
                     let pid = info.product_id;
-                    // Open the device to read firmware + serial (best-effort).
+                    // Open the device to read firmware + serial (best-effort)
                     let (fw_str, serial_str) = match app_state.device_manager.open_by_pid(pid) {
                         Ok(dev) => {
-                            // Cache the open handle so subsequent commands are fast.
+                            // Cache the open handle so subsequent commands are fast
                             let mut open = app_state.open_devices.lock().unwrap();
                             let fw = format!("{}.{}", dev.firmware.0, dev.firmware.1);
                             let sn = dev.serial.clone();
@@ -184,7 +175,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
 
                     {
                         let mut store = app_state.device_states.lock().unwrap();
-                        // Preserve existing last_* fields if the device was already known.
+                        // Preserve existing last_* fields if the device was already known
                         let prev = store.get(pid).cloned();
                         let new_state = DeviceState {
                             pid,
@@ -206,7 +197,6 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                         if let Err(e) = store.save() {
                             log::warn!("hotplug: DeviceStore::save failed: {e}");
                         }
-                        // Emit device-state-changed.
                         if let Some(ds) = store.get(pid) {
                             let dto = commands::DeviceStateDto::from(ds);
                             drop(store);
@@ -222,7 +212,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                     app_state.animator.forget(pid);
                     app_state.previews.forget(pid);
                     app_state.brightness_watch.forget(pid);
-                    // Remove the cached open handle so the next open attempt reopens fresh.
+                    // Remove the cached open handle so the next open attempt reopens fresh
                     app_state.open_devices.lock().unwrap().remove(&pid);
 
                     {

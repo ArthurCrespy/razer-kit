@@ -13,14 +13,11 @@ fn profile_error(e: impl std::fmt::Display) -> RazerError {
     RazerError::ProfileError(e.to_string())
 }
 
-/// Write `profile` as pretty JSON to `path`.
 pub fn export_profile_to(profile: &Profile, path: &Path) -> Result<(), RazerError> {
     let json = serde_json::to_string_pretty(profile).map_err(profile_error)?;
     std::fs::write(path, json).map_err(profile_error)
 }
 
-/// Read a profile file, give it a new id when `existing_ids` already holds
-/// its id, and save it in the profiles directory.
 pub fn import_profile_from(path: &Path, existing_ids: &[Uuid]) -> Result<Profile, RazerError> {
     let text = std::fs::read_to_string(path).map_err(profile_error)?;
     let mut profile: Profile = serde_json::from_str(&text)
@@ -32,7 +29,7 @@ pub fn import_profile_from(path: &Path, existing_ids: &[Uuid]) -> Result<Profile
     Ok(profile)
 }
 
-/// File name (without extension) for a profile in an archive.
+/// File name (without extension) for a profile in an archive
 fn archive_stem(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -52,8 +49,6 @@ fn archive_stem(name: &str) -> String {
     }
 }
 
-/// Write every profile as `<name>.json` in a zip archive at `path`. File
-/// names are made unique with a numeric suffix.
 pub fn export_all_to_zip(profiles: &[Profile], path: &Path) -> Result<(), RazerError> {
     let file = std::fs::File::create(path).map_err(profile_error)?;
     let mut zip = zip::ZipWriter::new(file);

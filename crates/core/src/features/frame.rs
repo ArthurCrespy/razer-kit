@@ -67,8 +67,7 @@ impl KeyboardFrame {
         }
     }
 
-    /// Packets that upload the first `rows` x `cols` keys (clamped to the frame
-    /// size), one packet per row, followed by the apply packet.
+    /// Packets that upload the first `rows` x `cols` keys, one per row, followed by the apply one
     pub fn packets(&self, rows: u8, cols: u8) -> Vec<RazerPacket> {
         let rows = (rows as usize).min(FRAME_ROWS);
         let cols = (cols as usize).min(FRAME_COLS);
@@ -108,7 +107,7 @@ impl KeyboardFrame {
         Ok(())
     }
 
-    /// Send one frame of an animation: no retry, the next frame replaces it.
+    /// Send one frame of an animation
     pub fn stream(&self, device: &RazerDevice) -> Result<(), RazerError> {
         for packet in self.device_packets(device) {
             device.stream_packet(&packet)?;

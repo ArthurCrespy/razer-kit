@@ -1,4 +1,3 @@
-/** Conversions between the Remap editor and the backend `KeyMapping` JSON shape. */
 import { keyLabel } from "./keys.js";
 
 export const ACTION_TYPES = [
@@ -10,7 +9,7 @@ export const ACTION_TYPES = [
   { id: "disable", label: "Disable", kind: "Disabled" },
 ];
 
-/** `{ type, value }` of a `KeyAction`; "default" stands for no mapping. */
+// `{ type, value }` of a `KeyAction`; "default" stands for no mapping
 export function readAction(action) {
   if (action == null) return { type: "default", value: null };
   if (action === "disable") return { type: "disable", value: null };
@@ -18,7 +17,7 @@ export function readAction(action) {
   return { type, value };
 }
 
-/** `KeyAction` for an editor choice, or null while it is incomplete. */
+// `KeyAction` for an editor choice, or null while it is incomplete
 export function buildAction({ type, value }) {
   if (type === "disable") return "disable";
   if (value == null || value.length === 0) return null;
@@ -48,7 +47,7 @@ export const layerMappings = (mappings, layer) => mappings.filter((m) => m.layer
 export const findMapping = (mappings, layer, source) =>
   mappings.find((m) => m.layer === layer && m.source === source) ?? null;
 
-/** Mappings with `source` set to `action` on `layer`, or cleared when `action` is null. */
+// Mappings with `source` set to `action` on `layer`, or cleared when `action` is null
 export function setMapping(mappings, layer, source, action) {
   const index = mappings.findIndex((m) => m.layer === layer && m.source === source);
   if (!action) return mappings.filter((_, i) => i !== index);

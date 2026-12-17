@@ -1,5 +1,3 @@
-/** Key names: browser `KeyboardEvent.code`, layout ids, backend `KeyCode`s and legends. */
-
 const CODE_TO_KEYCODE = {
   AltLeft: "Alt", AltRight: "AltGr",
   Enter: "Return", NumpadEnter: "KpReturn", Backspace: "BackSpace",
@@ -32,7 +30,7 @@ const LEGENDS = {
   KpMinus: "Num -", KpPlus: "Num +", KpMultiply: "Num *", KpDivide: "Num /", KpDelete: "Num .",
 };
 
-/** Backend `KeyCode` for a browser code or layout key id, or null when it has none. */
+// Backend `KeyCode` for a browser code or layout key id, or null when it has none
 export function toKeyCode(code) {
   if (/^Key[A-Z]$/.test(code) || /^F([1-9]|1[0-2])$/.test(code)) return code;
   if (/^Digit\d$/.test(code)) return `Num${code.slice(5)}`;
@@ -41,7 +39,6 @@ export function toKeyCode(code) {
   return CODE_TO_KEYCODE[code] ?? null;
 }
 
-/** Legend of a backend `KeyCode`. */
 export function keyLabel(keyCode) {
   if (LEGENDS[keyCode]) return LEGENDS[keyCode];
   if (/^Key[A-Z]$/.test(keyCode)) return keyCode.slice(3);
@@ -52,11 +49,8 @@ export function keyLabel(keyCode) {
 
 export const isModifier = (keyCode) => MODIFIERS.has(keyCode);
 
-/**
- * Capture the next key (or, with `shortcut`, the next chord ending in a
- * non-modifier key) pressed in the window. Returns a cancel function;
- * `onDone` receives the key codes, or null when the capture is cancelled.
- */
+// Capture the next key (or, with `shortcut`, the next chord ending in a non-modifier key) pressed in the window
+// Returns a cancel function; `onDone` receives the key codes, or null when the capture is cancelled
 export function captureKeys({ shortcut = false, onProgress = () => {}, onDone }) {
   const held = new Set();
 

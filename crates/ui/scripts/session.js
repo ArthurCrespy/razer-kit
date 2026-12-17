@@ -1,7 +1,5 @@
-/**
- * The editing session: which profile and device the Lighting, Remap and Macros
- * pages work on, their shared draft, the live preview and "Save to device".
- */
+// The editing session: which profile and device the Lighting, Remap and Macros pages work on, their shared draft,
+// the live preview and "Save to device"
 import { api, reportError } from "./api.js";
 import { confirmDialog, promptDialog } from "./components/dialog.js";
 import { state } from "./state.js";
@@ -18,7 +16,7 @@ export const knownState = (pid) => state.get("knownDeviceStates").find((s) => pi
 
 export const connectedDevice = (pid) => state.get("connectedDevices").find((d) => d.product_id === pid) ?? null;
 
-/** Display name of a device: the maker is left out, every device is a Razer. */
+// The maker is left out, every device is a Razer
 export function deviceName(pid) {
   const name = (connectedDevice(pid) ?? knownState(pid))?.name;
   return name ? name.replace(/^Razer\s+/i, "") : `Device 0x${pid.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -34,7 +32,7 @@ export const currentPid = () => state.get("selectedPid");
 
 export const isKeyboard = (pid) => (connectedDevice(pid)?.device_type ?? "keyboard").toLowerCase() === "keyboard";
 
-/** "Save to device" also enrolls the device and applies the edited profile. */
+// "Save to device" also enrolls the device and applies the edited profile
 export function canSave() {
   if (!draft.get()) return false;
   const profile = currentProfile();
@@ -42,7 +40,7 @@ export function canSave() {
   return draft.isDirty() || !profile.devices?.[currentPid()] || profile.id !== state.get("activeProfileId");
 }
 
-/** Edits only reach the hardware when they belong to what it is showing. */
+// Edits only reach the hardware when they belong to what it is showing
 const isLive = () => connectedDevice(currentPid()) != null && currentProfile()?.id === activeProfile()?.id;
 
 function storedDeviceProfile() {
@@ -51,26 +49,25 @@ function storedDeviceProfile() {
   return currentProfile()?.devices?.[pid] ?? defaultDeviceProfile(pid, knownState(pid));
 }
 
-/** Reload the draft from the stored profile. */
 export function reloadDraft() {
   previewLighting.cancel();
   previewBrightness.cancel();
   draft.load(storedDeviceProfile());
 }
 
-/** Stored data changed behind the editor: follow it unless there are edits to keep. */
+// Stored data changed behind the editor: follow it unless there are edits to keep
 export function syncDraft() {
   if (!draft.isDirty()) reloadDraft();
 }
 
-/** Keep a device selected as devices come and go, without dropping edits. */
+// Keep a device selected as devices come and go, without dropping edits
 export function syncSelection() {
   const keep = connectedDevice(currentPid()) || draft.isDirty() || state.get("editingProfileId") != null;
   if (!keep) state.set("selectedPid", state.get("connectedDevices")[0]?.product_id ?? null);
   syncDraft();
 }
 
-/** The active profile changed outside of this window's control (tray, hotplug). */
+// The active profile changed outside of this window's control (tray, hotplug)
 export function followActiveProfile(profileId) {
   const previous = state.get("activeProfileId");
   if (profileId === previous) return;
@@ -84,13 +81,11 @@ export async function refreshProfiles() {
   state.set("profiles", await api.getProfiles());
 }
 
-// ─── Live preview ─────────────────────────────────────────────────────────────
-
 const previewLighting = sendLatest((pid, lighting) => api.setLighting(pid, lighting, false), reportError);
 
 const previewBrightness = sendLatest((pid, level) => api.setBrightness(pid, level, false), reportError);
 
-/** Wait for the previews to end, so that none lands after what is sent next. */
+// Wait for the previews to end, so that none lands after what is sent next
 const stopPreviews = () => Promise.all([previewLighting.cancel(), previewBrightness.cancel()]);
 
 export function editLighting(lighting) {
@@ -105,7 +100,7 @@ export function editBrightness(brightness) {
 
 let reading = false;
 
-/** Follow the brightness keys of the keyboard, as an edit that is already on the hardware. */
+// Follow the brightness keys of the keyboard, as an edit that is already on the hardware
 export async function followBrightnessKeys() {
   const pid = currentPid();
   if (reading || !isLive() || !isKeyboard(pid) || !draft.get()) return;
@@ -113,7 +108,7 @@ export async function followBrightnessKeys() {
   const before = draft.get().brightness;
   try {
     const brightness = await api.readBrightnessChange(pid);
-    // The slider may have moved, or the page changed, during the read.
+    // The slider may have moved, or the page changed, during the read
     const current = pid === currentPid() && isLive() && draft.get()?.brightness === before;
     if (brightness != null && current) draft.update({ brightness });
   } catch (err) {
@@ -123,7 +118,7 @@ export async function followBrightnessKeys() {
   }
 }
 
-/** Go back to the stored profile, on the hardware too when it shows the edits. */
+// Go back to the stored profile, on the hardware too when it shows the edits
 export function discardDraft() {
   const live = isLive();
   reloadDraft();
@@ -133,9 +128,7 @@ export function discardDraft() {
   previewBrightness(currentPid(), stored.brightness);
 }
 
-// ─── Switching and saving ─────────────────────────────────────────────────────
-
-/** True when there is nothing to lose, or the user agreed to lose it. */
+// True when there is nothing to lose, or the user agreed to lose it
 export async function confirmDiscard() {
   if (!draft.isDirty()) return true;
   const ok = await confirmDialog({
@@ -158,7 +151,7 @@ export async function selectDevice(pid) {
   return true;
 }
 
-/** Open a profile's device in the editor without applying the profile. */
+// Open a profile's device in the editor without applying the profile
 export async function editProfile(profileId, pid) {
   if (!(await confirmDiscard())) return false;
   state.set("editingProfileId", profileId === state.get("activeProfileId") ? null : profileId);
@@ -180,19 +173,18 @@ export async function applyProfile(profileId) {
   }
 }
 
-/** Create or replace a stored profile and refresh the local copy. */
 export async function storeProfile(profile) {
   await api.saveProfile({ ...profile, updated_at: new Date().toISOString() });
   await refreshProfiles();
 }
 
-/** Ask for a name and store a profile holding the connected devices. Resolves to its id, or null. */
+// Ask for a name and store a profile holding the connected devices. Resolves to its id, or null
 export async function createProfile() {
   const name = await promptDialog({ title: "New profile", confirmLabel: "Create" });
   if (!name) return null;
   const devices = Object.fromEntries(state.get("connectedDevices").map(({ product_id: pid }) =>
     [pid, defaultDeviceProfile(pid, knownState(pid))]));
-  // Without any profile, the edits in progress are what the new one is for.
+  // Without any profile, the edits in progress are what the new one is for
   const first = !currentProfile();
   if (first && draft.get()) devices[currentPid()] = JSON.parse(JSON.stringify(draft.get()));
   const id = newId();
