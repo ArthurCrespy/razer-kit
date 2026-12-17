@@ -26,12 +26,12 @@ use razer_kit_core::storage::devices::{DeviceState, DeviceStore, KeyboardLayout}
 use razer_kit_core::storage::settings::{Settings, SettingsPatch, Theme};
 use razer_kit_core::storage::{config_dir, profiles_dir};
 use razer_kit_core::udev::{udev_install_command, udev_rules_installed};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::animator::Animator;
 use crate::brightness::BrightnessWatch;
+use crate::launch_at_login;
 use crate::release::Previews;
 use crate::util::now_iso;
 
@@ -1191,24 +1191,18 @@ pub fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Sett
         SettingsDto::from(&*guard)
     };
     crate::tray::set_visible(&app, dto.show_in_menu_bar);
-    app.autolaunch().disable().map_err(|e| e.to_string())?;
+    launch_at_login::set_enabled(&app, false)?;
     Ok(dto)
 }
 
 #[tauri::command]
 pub fn get_launch_at_login(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+    launch_at_login::is_enabled(&app)
 }
 
 #[tauri::command]
 pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let launcher = app.autolaunch();
-    if enabled {
-        launcher.enable()
-    } else {
-        launcher.disable()
-    }
-    .map_err(|e| e.to_string())
+    launch_at_login::set_enabled(&app, enabled)
 }
 
 #[tauri::command]

@@ -1,6 +1,7 @@
 pub mod animator;
 pub mod brightness;
 pub mod commands;
+pub mod launch_at_login;
 pub mod release;
 pub mod tray;
 pub mod util;
@@ -38,15 +39,17 @@ pub fn run() {
 
     let state = AppState::new().expect("failed to initialise HID subsystem");
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
+    let builder = tauri::Builder::default();
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_autostart::Builder::new().build());
+
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            launch_at_login::migrate();
             tray::create_tray(app)?;
             let state = app.state::<AppState>();
             commands::auto_restore_profile(&state);
