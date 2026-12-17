@@ -2,6 +2,12 @@
 
 > Open-source, cross-platform Razer device manager.
 
+![Lighting page with the Wave effect on a Huntsman Mini](docs/screenshots/lighting.png)
+
+| Remap | Macros |
+|---|---|
+| ![Remap page with the Hypershift layer](docs/screenshots/remap.png) | ![Macros page with a recorded sequence](docs/screenshots/macros.png) |
+
 ## The story
 
 Razer makes some of the best gaming peripherals on the market, but their Synapse software is a constant source of frustration:
