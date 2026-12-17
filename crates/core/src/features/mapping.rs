@@ -244,6 +244,7 @@ pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
         Key::Dot => "Dot",
         Key::Slash => "Slash",
         k if k == INTL_BACKSLASH => "IntlBackslash",
+        k if k == CONTEXT_MENU => "ContextMenu",
 
         Key::KpReturn => "KpReturn",
         Key::KpMinus => "KpMinus",
@@ -278,6 +279,12 @@ pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
 const INTL_BACKSLASH: rdev::Key = rdev::Key::Unknown(10);
 #[cfg(target_os = "linux")]
 const INTL_BACKSLASH: rdev::Key = rdev::Key::IntlBackslash;
+
+#[cfg(target_os = "macos")]
+const CONTEXT_MENU: rdev::Key = rdev::Key::Unknown(110);
+// X11 key code: the key can be sent, but rdev does not report it when it is grabbed
+#[cfg(target_os = "linux")]
+const CONTEXT_MENU: rdev::Key = rdev::Key::Unknown(135);
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn parse_keycode(name: &str) -> Option<rdev::Key> {
@@ -375,6 +382,7 @@ pub fn parse_keycode(name: &str) -> Option<rdev::Key> {
         "BackQuote" => Some(Key::BackQuote),
         "BackSlash" => Some(Key::BackSlash),
         "IntlBackslash" => Some(INTL_BACKSLASH),
+        "ContextMenu" => Some(CONTEXT_MENU),
         "Comma" => Some(Key::Comma),
         "Dot" => Some(Key::Dot),
         "Slash" => Some(Key::Slash),
@@ -661,7 +669,7 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn punctuation_keys_convert_both_ways() {
+    fn punctuation_and_menu_keys_convert_both_ways() {
         for name in [
             "Minus",
             "Equal",
@@ -675,6 +683,7 @@ mod tests {
             "Comma",
             "Dot",
             "Slash",
+            "ContextMenu",
         ] {
             let key = parse_keycode(name).unwrap_or_else(|| panic!("{name} is unknown"));
             assert_eq!(rdev_key_to_keycode(key), Some(KeyCode(name.to_string())));

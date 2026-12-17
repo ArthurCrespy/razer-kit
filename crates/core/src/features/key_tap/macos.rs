@@ -52,7 +52,7 @@ const KEYS: &[(&str, u16)] = &[
     ("NumLock", 71), ("KpDivide", 75), ("KpReturn", 76), ("KpMinus", 78), ("Kp0", 82), ("Kp1", 83),
     ("Kp2", 84), ("Kp3", 85), ("Kp4", 86), ("Kp5", 87), ("Kp6", 88), ("Kp7", 89), ("Kp8", 91), ("Kp9", 92),
     ("F5", 96), ("F6", 97), ("F7", 98), ("F3", 99), ("F8", 100), ("F9", 101), ("F11", 103),
-    ("PrintScreen", 105), ("ScrollLock", 107), ("F10", 109), ("F12", 111), ("Pause", 113), ("Insert", 114),
+    ("PrintScreen", 105), ("ScrollLock", 107), ("F10", 109), ("ContextMenu", 110), ("F12", 111), ("Pause", 113), ("Insert", 114),
     ("Home", 115), ("PageUp", 116), ("Delete", 117), ("F4", 118), ("End", 119), ("F2", 120),
     ("PageDown", 121), ("F1", 122), ("LeftArrow", 123), ("RightArrow", 124),
     ("DownArrow", 125), ("UpArrow", 126),

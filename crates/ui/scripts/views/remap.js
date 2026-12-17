@@ -5,7 +5,7 @@ import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { icon } from "../icons.js";
-import { currentPid, currentProfile, draft, editRemap, isKeyboard } from "../session.js";
+import { currentPid, currentProfile, draft, editRemap, isKeyboard, unreachableKeys } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { captureKeys, keyLabel, toKeyCode } from "../utils/keys.js";
@@ -48,8 +48,7 @@ export function mountRemap(root) {
   function describeKey(key) {
     const source = toKeyCode(key.id);
     const name = keyName(key);
-    // Fn and Menu either never reach the system or have no key code to map
-    if (!source || source === "Function") return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
+    if (unreachableKeys().includes(source)) return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
     if (source === holdKey()) return { className: "rk-key-dim", disabled: true, aria: `${name}, Hypershift key` };
     const mapped = findMapping(mappings(), target.layer, source) != null;
     const selected = source === target.source;

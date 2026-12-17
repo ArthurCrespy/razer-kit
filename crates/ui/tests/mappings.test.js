@@ -48,18 +48,20 @@ test("the ISO layout lights the two keys ANSI boards do not have", () => {
   assert.equal(led(ansi, "IntlBackslash"), undefined);
 });
 
-test("layout keys have a key code of their own, except Menu", () => {
+test("layout keys have a key code of their own", () => {
   for (const layout of [ansi, iso]) {
-    assert.deepEqual(layout.keys.filter((key) => !toKeyCode(key.id)).map((key) => key.id), ["ContextMenu"]);
+    assert.ok(layout.keys.every((key) => toKeyCode(key.id)));
     assert.equal(new Set(layout.keys.map((key) => toKeyCode(key.id))).size, layout.keys.length);
   }
 });
 
 test("the backend knows the key code of every layout key", () => {
   const rust = readFileSync(new URL("../../core/src/features/mapping.rs", import.meta.url), "utf8");
-  const parser = rust.slice(rust.indexOf("pub fn parse_keycode"), rust.indexOf("fn simulate_key"));
+  const [start, end] = ["pub fn parse_keycode", "pub fn launch_command"].map((mark) => rust.indexOf(mark));
+  assert.ok(start > 0 && end > start);
+  const parser = rust.slice(start, end);
   const codes = [...ansi.keys, ...iso.keys].map((key) => toKeyCode(key.id));
-  assert.deepEqual(codes.filter((code) => code && !parser.includes(`"${code}"`)), []);
+  assert.deepEqual(codes.filter((code) => !parser.includes(`"${code}"`)), []);
 });
 
 test("browser codes become backend key codes", () => {

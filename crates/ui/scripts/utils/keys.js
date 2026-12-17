@@ -12,7 +12,7 @@ const SAME_NAME = new Set([
   "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight",
   "Space", "Tab", "Escape", "Delete", "Insert", "Home", "End", "PageUp", "PageDown",
   "CapsLock", "PrintScreen", "ScrollLock", "Pause", "NumLock",
-  "Minus", "Equal", "Quote", "Comma", "Slash", "IntlBackslash",
+  "Minus", "Equal", "Quote", "Comma", "Slash", "IntlBackslash", "ContextMenu",
 ]);
 
 const MODIFIERS = new Set([
@@ -22,7 +22,7 @@ const MODIFIERS = new Set([
 const LEGENDS = {
   Escape: "Esc", BackSpace: "Bksp", CapsLock: "Caps", Return: "Enter", KpReturn: "Num Enter",
   ShiftLeft: "Shift", ShiftRight: "Right Shift", ControlLeft: "Ctrl", ControlRight: "Right Ctrl",
-  Alt: "Alt", AltGr: "Right Alt", MetaLeft: "Super", MetaRight: "Right Super", Function: "Fn",
+  ContextMenu: "Menu", Alt: "Alt", AltGr: "Right Alt", MetaLeft: "Super", MetaRight: "Right Super", Function: "Fn",
   UpArrow: "Up", DownArrow: "Down", LeftArrow: "Left", RightArrow: "Right",
   PageUp: "Page Up", PageDown: "Page Down", PrintScreen: "Print Screen", ScrollLock: "Scroll Lock", NumLock: "Num Lock",
   Minus: "-", Equal: "=", LeftBracket: "[", RightBracket: "]", SemiColon: ";", Quote: "'",

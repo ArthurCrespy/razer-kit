@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { draftButtonsHtml, editorActions, remapErrorHtml } from "../scripts/components/page-header.js";
-import { draft, editBrightness, editLighting, editRemap, followBrightnessKeys, reloadDraft, saveToDevice } from "../scripts/session.js";
+import { draft, editBrightness, editLighting, editRemap, followBrightnessKeys, reloadDraft, saveToDevice, unreachableKeys } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { controlsToLighting, profileToControls } from "../scripts/utils/lighting.js";
 
@@ -130,6 +130,13 @@ test("a mapping of a profile that is not active does not run", async () => {
   editRemap({ key_mappings: [mapping] });
   await settle();
   assert.deepEqual(sent, []);
+});
+
+test("Menu can only be remapped where its presses are seen", () => {
+  state.set("appInfo", { os: "macos" });
+  assert.equal(unreachableKeys().includes("ContextMenu"), false);
+  state.set("appInfo", { os: "linux" });
+  assert.equal(unreachableKeys().includes("ContextMenu"), true);
 });
 
 test("leaving Custom and coming back is not an edit", () => {
