@@ -140,6 +140,9 @@ jobs:
     name: Build (macOS universal)
     runs-on: macos-latest
     needs: test
+    env:
+      # Pull requests build unsigned, so that their code never runs with the Apple secrets
+      SIGNED: ${{ github.event_name != 'pull_request' && secrets.APPLE_CERTIFICATE != '' }}
 
     steps:
       - name: Checkout
@@ -171,9 +174,36 @@ jobs:
       - name: Install Node dependencies
         run: npm install
 
-      - name: Build razer-kit (macOS universal)
-        # TODO: set APPLE_* secrets in the repo settings to enable code signing and notarization.
+      # Two build steps, because Tauri tries to import APPLE_CERTIFICATE even when it is empty
+      - name: Build razer-kit (macOS universal, unsigned)
+        if: env.SIGNED != 'true'
         run: npx tauri build --target universal-apple-darwin
+
+      - name: Write the App Store Connect API key
+        if: env.SIGNED == 'true'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Build razer-kit (macOS universal, signed and notarized)
+        if: env.SIGNED == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: npx tauri build --target universal-apple-darwin
+
+      - name: Notarize the .dmg
+        if: env.SIGNED == 'true'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          BUNDLE_DIR=target/universal-apple-darwin/release/bundle
+          bash scripts/notarize-macos.sh "$BUNDLE_DIR/macos/razer-kit.app" "$BUNDLE_DIR"/dmg/*.dmg
 
       - name: Upload .dmg artifact
         uses: actions/upload-artifact@v4
