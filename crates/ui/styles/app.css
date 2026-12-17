@@ -104,7 +104,7 @@ b { font-weight: 600; }
 .rk-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Profiles */
-.app-profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-16); }
+.app-profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(288px, 1fr)); gap: var(--space-16); }
 .app-profile { width: auto; }
 .app-profile-name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); font-size: 15px; overflow-wrap: anywhere; }
 .app-profile-device { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-14); padding: var(--space-12) var(--space-14); border: 1px solid var(--divider); border-radius: var(--radius-xl); }
