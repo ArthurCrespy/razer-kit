@@ -3,7 +3,6 @@ import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
 import { connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml } from "../components/rows.js";
 import { wordmarkHtml } from "../components/wordmark.js";
-import { icon } from "../icons.js";
 import { connectedDevice, deviceName } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
@@ -44,7 +43,7 @@ export function mountSettings(root) {
           <div class="rk-row">
             <span class="rk-row-label app-inline">${esc(deviceName(d.pid))} <span class="app-path">${esc([d.serial, d.firmware && `v${d.firmware}`].filter(Boolean).join(" "))}</span></span>
             ${connectionHtml(d.pid, d.last_seen)}
-            <button type="button" class="rk-icon-btn rk-icon-btn-danger" data-action="delete-device" data-value="${d.pid}" data-focus="delete-device-${d.pid}" aria-label="Delete ${esc(deviceName(d.pid))}"${connectedDevice(d.pid) ? " disabled" : ""}>${icon("trash")}</button>
+            <button type="button" class="rk-btn rk-btn-sm rk-btn-danger-outline" data-action="remove-device" data-value="${d.pid}" data-focus="remove-device-${d.pid}" aria-label="Remove ${esc(deviceName(d.pid))}"${connectedDevice(d.pid) ? " disabled" : ""}>Remove</button>
           </div>`).join("")}
       </div>
     `);
@@ -111,7 +110,6 @@ export function mountSettings(root) {
           <div class="rk-rows app-rows">
             <div class="rk-row">
               <span class="rk-row-label">Config folder</span>
-              <span class="app-path app-value">${esc(info?.config_dir ?? "")}</span>
               <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal in files</button>
             </div>
             <div class="rk-row">
@@ -203,12 +201,12 @@ export function mountSettings(root) {
         await update({ [id]: on });
       }
     }),
-    "delete-device": guard(async (el) => {
+    "remove-device": guard(async (el) => {
       const pid = Number(el.dataset.value);
       const ok = await confirmDialog({
-        title: "Delete device",
+        title: "Remove device",
         message: `Forget ${deviceName(pid)}? Your profiles keep its lighting and mappings.`,
-        confirmLabel: "Delete device",
+        confirmLabel: "Remove device",
         danger: true,
       });
       if (!ok) return;
