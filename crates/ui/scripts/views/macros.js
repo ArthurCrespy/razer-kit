@@ -12,8 +12,6 @@ import { keyLabel } from "../utils/keys.js";
 import { DEFAULT_DELAY_MS, eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../utils/macros.js";
 import { openMapping } from "./remap.js";
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 // While recording, keys belong to the macro: they must not press the buttons
 const swallow = (event) => {
   event.preventDefault();
@@ -33,31 +31,17 @@ export function mountMacros(root) {
   const updateMacro = (patch) =>
     editRemap({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
 
-  function listHtml() {
-    return macros().map((m) => {
-      const [mapping] = mappingsOf(m.id);
-      return `
-        <button type="button" class="rk-list-row" data-action="select" data-value="${esc(m.id)}" data-focus="macro-${esc(m.id)}" ${pressed(m.id === selectedId)}>
-          <span class="app-list-text">
-            <b data-name="${esc(m.id)}">${esc(m.name)}</b>
-            <span class="app-muted">${plural(m.events.length, "event")}</span>
-          </span>
-          ${mapping ? `<span class="rk-keychip">${esc(keyLabel(mapping.source))}</span>` : ""}
-        </button>
-      `;
-    }).join("");
-  }
-
-  function assignedHtml(macro) {
-    const [mapping] = mappingsOf(macro.id);
-    const text = mapping
-      ? `${keyLabel(mapping.source)} on ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
-      : "Not assigned";
+  function toolsHtml() {
+    const { events } = current() ?? { events: [] };
+    const locked = recording || !current() ? " disabled" : "";
     return `
-      <span class="rk-field">
-        Assigned to
-        <button type="button" class="rk-btn rk-btn-lg" data-action="assigned" data-focus="assigned">${esc(text)}</button>
-      </span>
+      <div class="rk-actions" role="toolbar" aria-label="Macro tools">
+        <button type="button" class="rk-btn ${recording ? "rk-btn-recording" : "rk-btn-record"}" data-action="record"${current() ? "" : " disabled"}>
+          <span class="rk-rec-dot" aria-hidden="true"></span>${recording ? "Stop" : "Record"}
+        </button>
+        <button type="button" class="rk-btn" data-action="delay" data-focus="delay"${locked}>${icon("timer")}Add delay</button>
+        <button type="button" class="rk-btn" data-action="test" data-focus="test"${events.length ? locked : " disabled"}>${icon("play")}Test</button>
+      </div>
     `;
   }
 
@@ -67,74 +51,113 @@ export function mountMacros(root) {
     return `<button type="button" class="rk-event ${kind}" data-action="event" data-value="${index}" data-focus="event-${index}" aria-label="${esc(aria)}"${index === eventIndex ? ' aria-current="true"' : ""}>${esc(label)}${sign ? `<small>${sign}</small>` : ""}</button>`;
   }
 
-  function selectedEventHtml(events) {
-    const event = events[eventIndex];
-    if (!event) return "";
+  function sequenceHtml(events) {
     return `
-      <div class="app-event-bar">
-        <b>Event ${eventIndex + 1} of ${events.length}</b>
-        ${event.type === "delay"
-          ? `<label class="app-inline">Wait <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${event.ms}" data-input="ms" data-focus="ms"> ms</label>`
-          : `<span>${esc(eventText(event).description)}</span>`}
-        <span class="app-grow"></span>
-        <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="-1" data-focus="move-up"${eventIndex === 0 ? " disabled" : ""}>Move up</button>
-        <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="1" data-focus="move-down"${eventIndex === events.length - 1 ? " disabled" : ""}>Move down</button>
-        <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove-event">Remove</button>
+      <div class="app-deck-fit">
+        <div class="rk-deck app-deck app-sequence" role="group" aria-label="Events">
+          ${events.map(eventHtml).join("")}
+          ${recording ? '<span class="rk-event rk-event-delay" role="status">Press any keys</span>' : ""}
+        </div>
       </div>
     `;
   }
 
-  function editorHtml(macro) {
-    const { events } = macro;
-    const locked = recording ? " disabled" : "";
+  function tilesHtml() {
     return `
-      <div class="app-macro-head">
-        <label class="rk-field app-grow">Name<input class="rk-input app-name" value="${esc(macro.name)}" data-input="name" data-focus="name"></label>
-        ${assignedHtml(macro)}
+      <h2 class="rk-card-title">Macro</h2>
+      <div class="rk-tiles app-macro-tiles">
+        ${macros().map((m) => {
+          const [mapping] = mappingsOf(m.id);
+          return `
+            <button type="button" class="rk-tile" data-action="select" data-value="${esc(m.id)}" data-focus="macro-${esc(m.id)}" ${pressed(m.id === selectedId)}>
+              ${mapping ? `<span class="rk-keychip">${esc(keyLabel(mapping.source))}</span>` : icon("macros")}
+              <span class="app-tile-name" data-name="${esc(m.id)}">${esc(m.name)}</span>
+            </button>`;
+        }).join("")}
+        <button type="button" class="rk-tile" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}<span>New macro</span></button>
       </div>
-      <div class="rk-actions" role="toolbar" aria-label="Macro tools">
-        <button type="button" class="rk-btn ${recording ? "rk-btn-recording" : "rk-btn-record"}" data-action="record">
-          <span class="rk-rec-dot" aria-hidden="true"></span>${recording ? "Stop" : "Record"}
-        </button>
-        <button type="button" class="rk-btn" data-action="delay" data-focus="delay"${locked}>${icon("timer")}Add delay</button>
-        <button type="button" class="rk-btn" data-action="test" data-focus="test"${events.length ? locked : " disabled"}>${icon("play")}Test</button>
-        <span class="app-grow"></span>
-        <button type="button" class="rk-icon-btn" data-action="duplicate" data-focus="duplicate" aria-label="Duplicate macro"${locked}>${icon("copy")}</button>
-        <button type="button" class="rk-icon-btn rk-icon-btn-danger" data-action="delete" aria-label="Delete macro"${locked}>${icon("trash")}</button>
-      </div>
-      ${recording ? `
-        <div class="rk-banner" role="status">
-          <span class="rk-dot rk-dot-danger" aria-hidden="true"></span>
-          Press any keys now. Click Stop when done.
-        </div>` : ""}
-      <div class="app-control">
-        <h2 class="rk-card-title">Sequence</h2>
-        ${events.length
-          ? `<div class="rk-events">${events.map(eventHtml).join("")}</div>`
-          : '<p class="app-note">No event yet. Record keys or add a delay.</p>'}
-      </div>
-      ${recording ? "" : selectedEventHtml(events)}
     `;
+  }
+
+  function selectedEventHtml(events) {
+    const event = events[eventIndex];
+    if (!event || recording) return "";
+    return `
+      <section class="rk-card" aria-label="Selected event">
+        <div class="app-inline app-editor-head">
+          <h2 class="rk-card-title">Event ${eventIndex + 1} of ${events.length}</h2>
+          ${event.type === "delay"
+            ? `<label class="app-inline">Wait <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${event.ms}" data-input="ms" data-focus="ms"> ms</label>`
+            : `<span>${esc(eventText(event).description)}</span>`}
+          <span class="app-grow"></span>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="-1" data-focus="move-left"${eventIndex === 0 ? " disabled" : ""}>Move left</button>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="move" data-value="1" data-focus="move-right"${eventIndex === events.length - 1 ? " disabled" : ""}>Move right</button>
+          <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove-event">Remove</button>
+        </div>
+      </section>
+    `;
+  }
+
+  function settingsHtml(macro) {
+    const locked = recording ? " disabled" : "";
+    const [mapping] = mappingsOf(macro.id);
+    const assigned = mapping
+      ? `${keyLabel(mapping.source)} on ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
+      : "None";
+    return `
+      <section class="rk-card app-card-settings" aria-label="Settings">
+        <div class="app-inline app-editor-head">
+          <h2 class="rk-card-title">Settings</h2>
+          <span class="app-grow"></span>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="duplicate" data-focus="duplicate"${locked}>Duplicate</button>
+          <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="delete"${locked}>Delete</button>
+        </div>
+        <div class="app-macro-fields">
+          <label class="rk-field">Name<input class="rk-input app-action-field" value="${esc(macro.name)}" data-input="name" data-focus="name"></label>
+          <div class="rk-field">
+            Assigned to
+            <button type="button" class="rk-btn rk-btn-lg rk-picker app-action-field" data-action="assigned" data-focus="assigned" aria-label="Assigned to: ${esc(assigned)}">
+              <span class="app-picker-text">${esc(assigned)}</span>${icon("arrow")}
+            </button>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  // Keep the scroll of the sequence, and the selected event in sight
+  function scrollSequence(top) {
+    const deck = root.querySelector(".app-sequence");
+    const event = deck?.querySelector('[aria-current="true"]');
+    if (!event) return;
+    deck.scrollTop = top;
+    const margin = 14;
+    const view = deck.getBoundingClientRect();
+    const box = event.getBoundingClientRect();
+    if (box.bottom + margin > view.bottom) deck.scrollTop += box.bottom + margin - view.bottom;
+    if (box.top - margin < view.top) deck.scrollTop -= view.top - box.top + margin;
   }
 
   function render() {
-    const macro = current();
-    const enrolled = currentProfile() != null;
-    const create = `<button type="button" class="rk-btn" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}New macro</button>`;
-    const header = pageHeaderHtml("Macros", (enrolled ? create : "") + draftButtonsHtml()) + remapErrorHtml();
-    if (!enrolled) {
-      setHtml(root, header + noProfileHtml("Macros are saved in a profile. Create one to record keys."));
-    } else if (!macro) {
-      setHtml(root, `${header}<section class="rk-card"><div class="rk-empty"><p>No macro yet. Record a sequence of keys, then run it from any key.</p></div></section>`);
-    } else {
-      setHtml(root, `
-        ${header}
-        <div class="app-split">
-          <section class="rk-card app-list-card" aria-label="Macro list">${listHtml()}</section>
-          <section class="rk-card app-detail" aria-label="Macro editor">${editorHtml(macro)}</section>
-        </div>
-      `);
+    if (!currentProfile()) {
+      setHtml(root, pageHeaderHtml("Macros", draftButtonsHtml()) + remapErrorHtml()
+        + noProfileHtml("Macros are saved in a profile. Create one to record keys."));
+      return;
     }
+    const macro = current();
+    const events = macro?.events ?? [];
+    const top = root.querySelector(".app-sequence")?.scrollTop ?? 0;
+    setHtml(root, `
+      ${pageHeaderHtml("Macros", draftButtonsHtml(), toolsHtml())}
+      ${remapErrorHtml()}
+      <section class="rk-card app-hero" aria-label="Sequence">${sequenceHtml(events)}</section>
+      <div class="app-stack">
+        <section class="rk-card app-card-tight" aria-label="Macros">${tilesHtml()}</section>
+        ${selectedEventHtml(events)}
+        ${macro ? settingsHtml(macro) : ""}
+      </div>
+    `);
+    scrollSequence(top);
   }
 
   function add(macro) {

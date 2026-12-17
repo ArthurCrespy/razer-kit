@@ -95,14 +95,14 @@ b { font-weight: 600; }
 .rk-list { min-width: 0; }
 
 /* Macros */
-.app-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-16); }
-.app-list-card { flex: 1 1 240px; gap: var(--space-4); padding: var(--space-10); }
-.app-detail { flex: 999 1 460px; min-width: 0; gap: 18px; }
-.app-list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
-.app-macro-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); }
-.app-name { font-size: 15px; font-weight: 600; }
-.app-event-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding-top: var(--space-14); border-top: 1px solid var(--divider); color: var(--ink-secondary); }
-.app-event-bar > b { color: var(--ink); }
+.app-sequence { flex-flow: row wrap; align-content: flex-start; height: calc(302 * var(--px)); overflow-y: auto; }
+.app-sequence .rk-event { box-sizing: border-box; height: var(--size-key); }
+.app-sequence .rk-event[aria-current="true"] { outline: 0; border-color: var(--surface); background: var(--key-selected); color: var(--key-selected-legend); }
+.app-sequence .rk-event:focus-visible { outline: 2px solid var(--led-mint); outline-offset: 2px; }
+.app-stack .app-macro-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-flow: row; }
+.app-macro-tiles .rk-keychip { margin: -2px 0; }
+.app-tile-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-macro-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); }
 .app-ms { width: 88px; height: var(--size-control-sm); }
 .rk-event { cursor: pointer; }
 .rk-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
