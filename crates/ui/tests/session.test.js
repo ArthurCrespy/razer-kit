@@ -132,11 +132,17 @@ test("a mapping of a profile that is not active does not run", async () => {
   assert.deepEqual(sent, []);
 });
 
+test("the keys handled by the firmware depend on the device", () => {
+  state.set("knownDeviceStates", [{ pid: PID, firmware_keys: ["Function"] }, { pid: 2, firmware_keys: [] }]);
+  assert.deepEqual([PID, 2, 3].map(unreachableKeys), [["Function"], [], []]);
+  state.set("knownDeviceStates", []);
+});
+
 test("Menu can only be remapped where its presses are seen", () => {
   state.set("appInfo", { os: "macos" });
-  assert.equal(unreachableKeys().includes("ContextMenu"), false);
+  assert.equal(unreachableKeys(PID).includes("ContextMenu"), false);
   state.set("appInfo", { os: "linux" });
-  assert.equal(unreachableKeys().includes("ContextMenu"), true);
+  assert.equal(unreachableKeys(PID).includes("ContextMenu"), true);
 });
 
 test("leaving Custom and coming back is not an edit", () => {

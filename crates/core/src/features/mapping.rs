@@ -564,8 +564,6 @@ impl KeyRemapper {
         macros: Vec<crate::features::macros::Macro>,
         hypershift_keys: Vec<KeyCode>,
     ) -> Result<Self, RazerError> {
-        // TODO: the Fn key of some keyboards (Huntsman Mini included) may be handled by the
-        // firmware and never reach the OS, so the hypershift layer would never activate
         let bindings = build_bindings(&mappings, &hypershift_keys);
         let count = bindings.standard.len() + bindings.hypershift.len();
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::SeqCst);

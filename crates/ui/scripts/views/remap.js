@@ -48,7 +48,7 @@ export function mountRemap(root) {
   function describeKey(key) {
     const source = toKeyCode(key.id);
     const name = keyName(key);
-    if (unreachableKeys().includes(source)) return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
+    if (unreachableKeys(currentPid()).includes(source)) return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
     if (source === holdKey()) return { className: "rk-key-dim", disabled: true, aria: `${name}, Hypershift key` };
     const mapped = findMapping(mappings(), target.layer, source) != null;
     const selected = source === target.source;
@@ -233,7 +233,8 @@ export function mountRemap(root) {
     record,
     "hold-key": (el) => {
       const current = holdKey() ?? "";
-      const keys = !current || HOLD_KEYS.includes(current) ? HOLD_KEYS : [current, ...HOLD_KEYS];
+      const reachable = HOLD_KEYS.filter((key) => !unreachableKeys(currentPid()).includes(key));
+      const keys = !current || reachable.includes(current) ? reachable : [current, ...reachable];
       openMenu(el, {
         label: "Hold",
         options: [["", "None"], ...keys.map((key) => [key, keyLabel(key)])],

@@ -118,6 +118,7 @@ Before filling in the JSON, answer these questions about the device:
 | What polling rates does it support? | Product page; OpenRazer for the list |
 | Does it support battery queries? | Wireless devices almost always do |
 | Does it have macro keys? | Physical keyboard layout |
+| Does the firmware keep some keys for itself, such as Fn? (keyboard) | See [Firmware keys](#firmware-keys) below |
 | Does it have a scroll mode / smart reel? | Basilisk family only |
 
 ### Lighting effect compatibility
@@ -132,6 +133,19 @@ Additional effects by device class:
   work at the zone level but `custom_frame` requires a matrix.
 - **Mice**: typically `static`, `breathing`, `spectrum`, `reactive`, `none`.
   Wave and starlight are uncommon on mice.
+
+### Firmware keys
+
+Some keys never reach the operating system: the keyboard handles them alone. This is often the case of Fn on compact
+keyboards, where it unlocks the second legends. razer-kit cannot remap such a key, nor use it as the Hypershift key.
+
+To find out, press the key alone while watching the key events of the system:
+
+- **macOS**: Karabiner-EventViewer, with no rule changing that key.
+- **Linux**: `sudo evtest`, then pick the keyboard.
+
+If nothing shows up, list the key in `firmware_keys`. The Remap page then disables it on the keyboard and leaves it out
+of the Hypershift "Hold" menu. Do not list a key that does show up, even if razer-kit does not support it yet.
 
 ### Known quirks
 
@@ -214,6 +228,7 @@ path is needed.
     "macro_keys": false,
     "key_remapping": true
   },
+  "firmware_keys": ["Function"],
   "wait_us": [600, 800],
   "quirks": []
 }
@@ -272,6 +287,7 @@ path is needed.
 | `features.scroll_smart_reel` | boolean | Optional. Basilisk family. |
 | `features.dial` | boolean | Optional. Whether the device has an analog dial (BlackWidow V4 Pro). |
 | `features.side_buttons` | integer | Optional. Number of side buttons (Naga family). |
+| `firmware_keys` | string array | Optional. Keys the firmware handles alone, so that they can be neither remapped nor used as the Hypershift key. Uses the key codes of `parse_keycode` in `crates/core/src/features/mapping.rs`, for example `"Function"` for Fn. Keyboards only. See [Firmware keys](#firmware-keys). |
 | `wait_us` | array or object | Microsecond delay range between feature-report write and read. Use `[min, max]` for single-connection devices. Use `{ "wired": [min, max], "wireless": [min, max] }` for dual devices. Typical values: wired `[600, 800]`, wireless `[900, 1000]`. |
 | `quirks` | string array | Known quirks for this device. See the quirk table in Step 3. Empty array if none. |
 
@@ -409,6 +425,7 @@ Before opening the PR, verify:
 - [ ] A test for the new PID(s) has been added to `database.rs`.
 - [ ] The device entry includes all known capabilities (lighting effects, DPI
       range, poll rates, quirks).
+- [ ] The keys the firmware keeps for itself are listed in `firmware_keys` (keyboards).
 - [ ] If the device has a regional variant (JP, DE, FR, etc.), all PIDs are listed.
 - [ ] The PR description mentions the physical device you tested with (or notes
       that it is untested if you are working from OpenRazer data only).

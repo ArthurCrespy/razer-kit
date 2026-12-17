@@ -131,12 +131,13 @@ pub struct DeviceStateDto {
     pub last_dpi: Option<(u16, u16)>,
     pub last_poll_rate: Option<u8>,
     pub keyboard_layout: KeyboardLayout,
+    pub firmware_keys: Vec<KeyCode>,
     pub connected: bool,
     pub last_seen: String,
 }
 
-impl From<&DeviceState> for DeviceStateDto {
-    fn from(s: &DeviceState) -> Self {
+impl DeviceStateDto {
+    pub fn new(s: &DeviceState, database: &DeviceDatabase) -> Self {
         Self {
             pid: s.pid,
             name: s.name.clone(),
@@ -147,6 +148,10 @@ impl From<&DeviceState> for DeviceStateDto {
             last_dpi: s.last_dpi,
             last_poll_rate: s.last_poll_rate,
             keyboard_layout: s.keyboard_layout,
+            firmware_keys: database
+                .lookup(s.pid)
+                .map(|d| d.firmware_keys.clone())
+                .unwrap_or_default(),
             connected: s.connected,
             last_seen: s.last_seen.clone(),
         }
@@ -339,7 +344,7 @@ fn device_name_for(state: &AppState, pid: u16) -> String {
 pub(crate) fn emit_device_state_changed(app: &AppHandle, state: &AppState, pid: u16) {
     let store = state.device_states.lock().unwrap();
     if let Some(ds) = store.get(pid) {
-        let dto = DeviceStateDto::from(ds);
+        let dto = DeviceStateDto::new(ds, &state.database);
         drop(store);
         if let Err(e) = app.emit("device-state-changed", dto) {
             log::warn!("emit device-state-changed failed: {e}");
@@ -1208,13 +1213,19 @@ pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> 
 #[tauri::command]
 pub fn get_device_state(state: State<'_, AppState>, pid: u16) -> Option<DeviceStateDto> {
     let store = state.device_states.lock().unwrap();
-    store.get(pid).map(DeviceStateDto::from)
+    store
+        .get(pid)
+        .map(|ds| DeviceStateDto::new(ds, &state.database))
 }
 
 #[tauri::command]
 pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> {
     let store = state.device_states.lock().unwrap();
-    store.devices.values().map(DeviceStateDto::from).collect()
+    store
+        .devices
+        .values()
+        .map(|ds| DeviceStateDto::new(ds, &state.database))
+        .collect()
 }
 
 #[tauri::command]

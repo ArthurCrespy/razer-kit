@@ -202,7 +202,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                             log::warn!("hotplug: DeviceStore::save failed: {e}");
                         }
                         if let Some(ds) = store.get(pid) {
-                            let dto = commands::DeviceStateDto::from(ds);
+                            let dto = commands::DeviceStateDto::new(ds, &app_state.database);
                             drop(store);
                             if let Err(e) = app_for_state.emit("device-state-changed", dto) {
                                 log::warn!("hotplug: emit device-state-changed failed: {e}");
@@ -226,7 +226,7 @@ fn spawn_hotplug(handle: &tauri::AppHandle) {
                             log::warn!("hotplug: DeviceStore::save failed: {e}");
                         }
                         if let Some(ds) = store.get(pid) {
-                            let dto = commands::DeviceStateDto::from(ds);
+                            let dto = commands::DeviceStateDto::new(ds, &app_state.database);
                             drop(store);
                             if let Err(e) = app_for_state.emit("device-state-changed", dto) {
                                 log::warn!("hotplug: emit device-state-changed failed: {e}");

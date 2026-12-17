@@ -33,7 +33,8 @@ export const currentPid = () => state.get("selectedPid");
 export const isKeyboard = (pid) => (connectedDevice(pid)?.device_type ?? "keyboard").toLowerCase() === "keyboard";
 
 // Keys whose presses the app never sees. rdev does not report Menu on Linux
-export const unreachableKeys = () => ["Function", ...(state.get("appInfo")?.os === "linux" ? ["ContextMenu"] : [])];
+export const unreachableKeys = (pid) =>
+  [...(knownState(pid)?.firmware_keys ?? []), ...(state.get("appInfo")?.os === "linux" ? ["ContextMenu"] : [])];
 
 // "Save to device" also enrolls the device and applies the edited profile
 export function canSave() {
