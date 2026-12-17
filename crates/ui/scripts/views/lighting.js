@@ -139,7 +139,7 @@ export function mountLighting(root) {
           ${e.paint ? `
             <div class="rk-actions">
               <button type="button" class="rk-btn rk-btn-sm" data-action="fill" data-focus="fill">Fill all keys</button>
-              <button type="button" class="rk-btn rk-btn-sm" data-action="clear" data-focus="clear"${controls.keys.length ? "" : " disabled"}>Clear</button>
+              <button type="button" class="rk-btn rk-btn-sm" data-action="clear" data-focus="clear"${controls.keys.length ? "" : " disabled"}>Clear all keys</button>
             </div>` : ""}
         </div>
         <div class="app-settings-column">
@@ -168,7 +168,7 @@ export function mountLighting(root) {
               </button>`).join("")}
           </div>
         </section>
-        <section class="rk-card app-card-settings">${settingsHtml()}</section>
+        ${controls.effect === "none" ? "" : `<section class="rk-card app-card-settings">${settingsHtml()}</section>`}
       </div>
     `);
   }
