@@ -45,7 +45,7 @@ function devicesHtml() {
     <button type="button" class="rk-device ${pid === selected ? "" : "app-device-idle"}" data-action="device" data-value="${pid}" data-focus="device-${pid}"${pid === selected ? ` aria-current="${current}"` : ""}>
       ${icon(isKeyboard(pid) ? "keyboard" : "mouse")}
       <span class="app-grow">${esc(deviceName(pid))}</span>
-      ${connectedDevice(pid) ? '<span class="rk-dot" role="img" aria-label="Connected"></span>' : '<span class="rk-dot app-dot-off" role="img" aria-label="Unplugged"></span>'}
+      ${connectedDevice(pid) ? '<span class="rk-dot" role="img" aria-label="Connected"></span>' : '<span class="rk-dot rk-dot-off" role="img" aria-label="Unplugged"></span>'}
     </button>
   `).join("");
 }

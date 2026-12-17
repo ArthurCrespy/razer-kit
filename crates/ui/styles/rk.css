@@ -27,10 +27,10 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1
 .rk-sticker { display: inline-block; transform: rotate(-3deg); padding: 9px 13px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--sticker); color: var(--on-sticker); box-shadow: var(--shadow-pop); font: 700 13px/1.2 var(--font-sans); text-decoration: none; }
 
 /* Wordmark */
-.rk-wordmark-key { display: inline-flex; align-items: center; gap: 0.2em; font: 700 18px/1 var(--font-sans); letter-spacing: -0.03em; color: var(--ink); }
-.rk-wordmark-key > span + span { position: relative; display: inline-block; padding: 0.12em 0.22em 0.3em; font-size: 0.82em; color: var(--key-legend); background: var(--keycap); border: 0.06em solid var(--keycap-edge); border-radius: 0.22em; box-shadow: 0.08em 0.08em 0 var(--ink); }
-[data-theme="dark"] .rk-wordmark-key > span + span { box-shadow: 0.08em 0.08em 0 var(--led-mint); border-color: var(--keycap-edge); }
-.rk-wordmark-key > span + span::after { content: ""; position: absolute; left: 0.2em; right: 0.2em; bottom: 0.1em; height: 0.09em; min-height: 2px; border-radius: 999px; background: var(--led-mint); }
+.rk-wordmark-key { display: inline-flex; align-items: baseline; gap: 0.2em; font: 700 18px/1 var(--font-sans); letter-spacing: -0.03em; color: var(--ink); }
+.rk-wordmark-key > span + span { position: relative; display: inline-block; padding: 0.1em 0.18em 0.26em; font-size: 1em; color: var(--key-legend); background: var(--keycap); border: 0.05em solid var(--keycap-edge); border-radius: 0.18em; box-shadow: 0.07em 0.07em 0 var(--ink); }
+[data-theme="dark"] .rk-wordmark-key > span + span { box-shadow: 0.07em 0.07em 0 var(--led-mint); border-color: var(--keycap-edge); }
+.rk-wordmark-key > span + span::after { content: ""; position: absolute; left: 0.17em; right: 0.17em; bottom: 0.09em; height: 0.075em; min-height: 2px; border-radius: 999px; background: var(--led-mint); }
 
 /* Sidebar */
 .rk-sidebar { box-sizing: border-box; width: var(--size-sidebar); min-height: 560px; padding: var(--space-20) var(--space-14); background: var(--bg-sidebar); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: var(--space-24); }
@@ -61,6 +61,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1
 .rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--brand); flex: none; }
 .rk-dot-warning { background: var(--warning); }
 .rk-dot-danger { background: var(--danger-fill); }
+.rk-dot-off { background: color-mix(in srgb, var(--ink-muted) 40%, transparent); }
 .rk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-full); font: 600 11px/14px var(--font-sans); white-space: nowrap; }
 .rk-badge .rk-dot { width: 6px; height: 6px; }
 .rk-badge-success { background: var(--success-bg); color: var(--success-text); }
