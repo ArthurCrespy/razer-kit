@@ -26,6 +26,7 @@ export function mountRemap(root) {
   let edit = null;
   let cancelCapture = null;
   let captured = null;
+  let typing = false;
 
   const mappings = () => draft.get().key_mappings;
   const macros = () => draft.get().macros;
@@ -108,12 +109,6 @@ export function mountRemap(root) {
     }
   }
 
-  const canApply = () => {
-    const action = edit.type === "default" ? null : buildAction(edit);
-    if (edit.type !== "default" && !action) return false;
-    return JSON.stringify(action) !== JSON.stringify(currentMapping()?.action ?? null);
-  };
-
   function editorHtml() {
     const settings = actionRowHtml();
     return `
@@ -123,9 +118,6 @@ export function mountRemap(root) {
             <h2 class="rk-card-title">Key</h2>
             <span class="rk-keychip">${esc(keyLabel(target.source))}</span>
             <span>on ${layerName()}</span>` : '<h2 class="rk-card-title">Select a key</h2>'}
-          <span class="app-grow"></span>
-          <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove"${currentMapping() ? "" : " disabled"}>Remove mapping</button>
-          <button type="button" class="rk-btn rk-btn-sm" data-action="apply" data-focus="apply"${canApply() ? "" : " disabled"}>Apply</button>
         </div>
         <div class="rk-tiles" role="group" aria-label="Action">
           ${ACTION_TYPES.map((t) => `<button type="button" class="rk-tile" data-action="type" data-value="${t.id}" data-focus="type-${t.id}" ${pressed(target.source != null && t.id === edit.type)}${target.source ? "" : " disabled"}>${icon(t.id)}<span>${t.label}</span></button>`).join("")}
@@ -200,15 +192,20 @@ export function mountRemap(root) {
       },
       onDone: (keys) => {
         cancelCapture = null;
-        if (keys) edit = { ...edit, value: shortcut ? keys : keys[0] };
-        const editor = root.querySelector("[data-editor]");
-        if (editor) renderEditor();
+        if (!root.querySelector("[data-editor]")) return;
+        if (keys) change({ ...edit, value: shortcut ? keys : keys[0] });
+        else renderEditor();
       },
     });
     renderEditor();
   }
 
-  function store(action) {
+  // An action still missing its value leaves the mapping as it is
+  function change(next) {
+    edit = next;
+    if (!typing) renderEditor();
+    const action = buildAction(edit);
+    if (!action && edit.type !== "default") return;
     editRemap({ key_mappings: setMapping(mappings(), target.layer, target.source, action) });
   }
 
@@ -223,8 +220,7 @@ export function mountRemap(root) {
     type: (el) => {
       cancelCapture?.();
       const stored = readAction(currentMapping()?.action);
-      edit = stored.type === el.dataset.value ? stored : { type: el.dataset.value, value: null };
-      renderEditor();
+      change(stored.type === el.dataset.value ? stored : { type: el.dataset.value, value: null });
     },
     record,
     "hold-key": (el) => {
@@ -242,23 +238,17 @@ export function mountRemap(root) {
       label: "Macro",
       options: macros().map((m) => [m.id, m.name]),
       current: edit.value,
-      onPick: (id) => {
-        edit = { ...edit, value: id };
-        renderEditor();
-      },
+      onPick: (id) => change({ ...edit, value: id }),
     }),
     "open-macros": () => state.set("currentView", "macros"),
     browse: async () => {
       try {
         const path = await api.pickApplication();
-        if (path) edit = { type: "launch_app", value: path };
-        renderEditor();
+        if (path) change({ type: "launch_app", value: path });
       } catch (err) {
         reportError(err);
       }
     },
-    remove: () => store(null),
-    apply: () => store(edit.type === "default" ? null : buildAction(edit)),
   });
 
   root.addEventListener("click", (event) => {
@@ -266,10 +256,23 @@ export function mountRemap(root) {
     if (el && !el.disabled) select(toKeyCode(el.dataset.key));
   });
 
-  root.addEventListener("input", (event) => {
+  let pressing = false;
+  root.addEventListener("pointerdown", () => {
+    pressing = true;
+    window.addEventListener("pointerup", () => {
+      pressing = false;
+    }, { once: true });
+  });
+
+  // Applied once the path is complete: the edited key may be one of its letters
+  root.addEventListener("change", (event) => {
     if (event.target.dataset.input !== "app") return;
-    edit = { ...edit, value: event.target.value.trim() };
-    root.querySelector('[data-action="apply"]').disabled = !canApply();
+    const next = { ...edit, value: event.target.value.trim() };
+    // A click ends the typing: rendering before its release would drop it
+    typing = pressing;
+    change(next);
+    typing = false;
+    if (pressing) window.addEventListener("pointerup", () => setTimeout(render), { once: true });
   });
 
   const shown = () => [mappings(), macros(), holdKey()];
@@ -278,6 +281,7 @@ export function mountRemap(root) {
     if (!draft.get()) return;
     const previous = last;
     last = shown();
+    if (typing) return;
     // Something else changed, like the brightness: keep the mapping being edited
     if (last.every((value, i) => value === previous[i])) {
       syncDraftButtons(root);

@@ -40,3 +40,33 @@ test("the settings and the mappings are only shown when there are some", () => {
   assert.doesNotMatch(openOn("disable"), /aria-label="Settings"/);
   assert.doesNotMatch(openOn(null), /aria-label="(Settings|Mappings)"/);
 });
+
+test("a choice is applied at once, and Default removes the mapping", () => {
+  const listeners = {};
+  const editor = { innerHTML: "", contains: () => false };
+  const root = {
+    innerHTML: "",
+    contains: () => true,
+    addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
+    querySelector: () => editor,
+  };
+  const emit = (type, target) => listeners[type].forEach((listener) => listener({ target, preventDefault() {} }));
+  const choose = (value) => {
+    const tile = { dataset: { action: "type", value } };
+    emit("click", { closest: (selector) => (selector === "[data-action]" ? tile : null) });
+  };
+  globalThis.document = { activeElement: { closest: () => null } };
+  draft.load({ pid: 1, key_mappings: [mapping], macros: [], hypershift_key: null });
+  openMapping("standard", "KeyA");
+  const view = mountRemap(root);
+
+  choose("launch_app");
+  assert.deepEqual(draft.get().key_mappings, [mapping]);
+  emit("change", { dataset: { input: "app" }, value: " /Applications/Safari.app " });
+  assert.deepEqual(draft.get().key_mappings, [{ ...mapping, action: { launch_app: "/Applications/Safari.app" } }]);
+  choose("disable");
+  assert.deepEqual(draft.get().key_mappings, [mapping]);
+  choose("default");
+  assert.deepEqual(draft.get().key_mappings, []);
+  view.destroy();
+});
