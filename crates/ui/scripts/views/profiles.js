@@ -76,7 +76,7 @@ export function mountProfiles(root) {
           ${tool("duplicate", "Duplicate", "copy")}
           ${tool("export", "Export JSON", "export")}
           ${tool("delete", "Delete profile", "trash", "rk-icon-btn-danger")}
-          <button type="button" class="rk-btn ${active ? "" : "rk-btn-primary"}" data-action="apply" data-focus="apply"${active ? " disabled" : ""}>${active ? "Active" : "Apply"}</button>
+          <button type="button" class="rk-btn" data-action="apply" data-focus="apply"${active ? " disabled" : ""}>${active ? "Active" : "Apply"}</button>
         </div>
         <div class="app-control">
           <h3 class="rk-overline app-overline">Devices</h3>
