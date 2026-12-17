@@ -53,12 +53,9 @@ function devicesHtml() {
 }
 
 function renderSidebar() {
-  const version = state.get("appInfo")?.version;
   setHtml(document.getElementById("sidebar"), `
     <div class="rk-sidebar-head">
-      ${wordmarkHtml}
-      <span class="rk-version">${version ? `v${esc(version)}` : ""}</span>
-    </div>
+      ${wordmarkHtml}    </div>
     <div class="app-devices">
       <span class="rk-overline">Profile</span>
       ${profilePickerHtml()}
