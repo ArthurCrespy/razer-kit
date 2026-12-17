@@ -41,7 +41,7 @@ use std::time::Instant;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::error::RazerError;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::features::mapping::rdev_key_to_keycode;
+use crate::features::key_tap;
 
 /// Events captured by one recording session
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -51,8 +51,7 @@ struct Recording {
     events: Vec<MacroEvent>,
 }
 
-/// `rdev::listen` stores its callback in a process-wide global and can never be
-/// cancelled, so a single listen thread is shared by every session
+/// `key_tap::listen` can never be cancelled, so a single listen thread is shared by every session
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 static ACTIVE_RECORDING: Mutex<Option<Arc<Mutex<Recording>>>> = Mutex::new(None);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -72,10 +71,9 @@ fn ensure_listener() -> Result<(), RazerError> {
     thread::Builder::new()
         .name("macro-recorder".to_string())
         .spawn(|| {
-            // rdev::listen only returns on failure (e.g. missing permission);
-            // clear the flag so the next recording attempt retries
-            if let Err(e) = rdev::listen(on_listen_event) {
-                log::error!("macro recorder: rdev::listen failed: {e:?}");
+            // Only returns on failure (e.g. missing permission): clear the flag so the next recording attempt retries
+            if let Err(e) = key_tap::listen(on_key) {
+                log::error!("macro recorder: {e}");
             }
             LISTENER_RUNNING.store(false, Ordering::SeqCst);
         })
@@ -87,18 +85,12 @@ fn ensure_listener() -> Result<(), RazerError> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn on_listen_event(ev: rdev::Event) {
-    // Only key events are recorded; mouse moves/clicks must not create delays
-    let event = match ev.event_type {
-        rdev::EventType::KeyPress(k) => {
-            rdev_key_to_keycode(k).map(|key| MacroEvent::KeyDown { key })
-        }
-        rdev::EventType::KeyRelease(k) => {
-            rdev_key_to_keycode(k).map(|key| MacroEvent::KeyUp { key })
-        }
-        _ => None,
+fn on_key(key: KeyCode, pressed: bool) {
+    let event = if pressed {
+        MacroEvent::KeyDown { key }
+    } else {
+        MacroEvent::KeyUp { key }
     };
-    let Some(event) = event else { return };
     let Some(session) = lock(&ACTIVE_RECORDING).clone() else {
         return;
     };
@@ -235,6 +227,27 @@ mod macros_tests {
         assert_eq!(restored.events[0], m.events[0]);
         assert_eq!(restored.events[1], m.events[1]);
         assert_eq!(restored.events[2], m.events[2]);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn keys_are_recorded_until_the_session_stops() {
+        let key = KeyCode("KeyA".to_string());
+        let session = Arc::new(Mutex::new(Recording::default()));
+        *lock(&ACTIVE_RECORDING) = Some(Arc::clone(&session));
+        let recorder = MacroRecorder { session };
+
+        on_key(key.clone(), true);
+        thread::sleep(std::time::Duration::from_millis(5));
+        on_key(key.clone(), false);
+        let events = recorder.stop().events;
+        on_key(key.clone(), true);
+
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0], MacroEvent::KeyDown { key: key.clone() });
+        assert!(matches!(events[1], MacroEvent::Delay { ms } if ms >= 5));
+        assert_eq!(events[2], MacroEvent::KeyUp { key });
+        assert!(lock(&ACTIVE_RECORDING).is_none());
     }
 
     #[test]

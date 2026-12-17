@@ -59,6 +59,7 @@ const KEYS: &[(&str, u16)] = &[
 ];
 
 static TAP_PORT: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+static LISTEN_PORT: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -99,19 +100,51 @@ pub(crate) fn run() -> Result<(), String> {
         CGEventType::RightMouseDragged,
         CGEventType::ScrollWheel,
     ];
+    run_tap(CGEventTapOptions::Default, events, &TAP_PORT, on_event)
+}
+
+/// Blocks as long as the keys are reported to `on_key`, which cannot change them
+/// `rdev::listen` is not an option: it names each key through HIToolbox, which aborts the app outside the main thread
+pub(crate) fn listen(on_key: fn(KeyCode, bool)) -> Result<(), String> {
+    let events = vec![
+        CGEventType::KeyDown,
+        CGEventType::KeyUp,
+        CGEventType::FlagsChanged,
+    ];
+    run_tap(
+        CGEventTapOptions::ListenOnly,
+        events,
+        &LISTEN_PORT,
+        move |_, kind, event| {
+            if is_paused(kind) {
+                resume(&LISTEN_PORT);
+            } else if let Some((key, pressed)) = read_key(kind, event, event.get_flags().bits()) {
+                on_key(key, pressed);
+            }
+            CallbackResult::Keep
+        },
+    )
+}
+
+fn run_tap(
+    options: CGEventTapOptions,
+    events: Vec<CGEventType>,
+    port: &AtomicPtr<c_void>,
+    callback: impl Fn(CGEventTapProxy, CGEventType, &CGEvent) -> CallbackResult + Send + 'static,
+) -> Result<(), String> {
     let tap = CGEventTap::new(
         CGEventTapLocation::HID,
         CGEventTapPlacement::HeadInsertEventTap,
-        CGEventTapOptions::Default,
+        options,
         events,
-        on_event,
+        callback,
     )
     .map_err(|()| "macOS refused the event tap, Accessibility access is missing".to_string())?;
     let source = tap
         .mach_port()
         .create_runloop_source(0)
         .map_err(|()| "the event tap has no run loop source".to_string())?;
-    TAP_PORT.store(
+    port.store(
         tap.mach_port().as_concrete_TypeRef() as *mut c_void,
         Ordering::SeqCst,
     );
@@ -119,8 +152,24 @@ pub(crate) fn run() -> Result<(), String> {
     CFRunLoop::get_current().add_source(&source, unsafe { kCFRunLoopCommonModes });
     tap.enable();
     CFRunLoop::run_current();
-    TAP_PORT.store(ptr::null_mut(), Ordering::SeqCst);
+    port.store(ptr::null_mut(), Ordering::SeqCst);
     Ok(())
+}
+
+fn is_paused(kind: CGEventType) -> bool {
+    matches!(
+        kind,
+        CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
+    )
+}
+
+fn resume(port: &AtomicPtr<c_void>) {
+    log::warn!("macOS paused the event tap, resuming it");
+    let port = port.load(Ordering::SeqCst);
+    if !port.is_null() {
+        // SAFETY: the port is owned by `run_tap`, which is blocked in the run loop calling this
+        unsafe { CGEventTapEnable(port, true) };
+    }
 }
 
 /// Send a key that no mapping applies to
@@ -174,16 +223,8 @@ fn engine_flags(engine: &KeyEngine, flags: u64) -> u64 {
 }
 
 fn on_event(proxy: CGEventTapProxy, kind: CGEventType, event: &CGEvent) -> CallbackResult {
-    if matches!(
-        kind,
-        CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
-    ) {
-        log::warn!("KeyRemapper: macOS paused the event tap, resuming it");
-        let port = TAP_PORT.load(Ordering::SeqCst);
-        if !port.is_null() {
-            // SAFETY: the port is owned by `run`, which is blocked in the run loop calling this
-            unsafe { CGEventTapEnable(port, true) };
-        }
+    if is_paused(kind) {
+        resume(&TAP_PORT);
         return CallbackResult::Keep;
     }
     if event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == MARK {
@@ -324,6 +365,27 @@ mod tests {
             patched(COMMAND | 0x10, &["MetaRight"], &["Alt"]),
             OPTION | 0x20
         );
+    }
+
+    #[test]
+    fn keys_are_read_from_the_code_of_the_event() {
+        let key = KeyCode("KeyA".to_string());
+        for (kind, pressed) in [(CGEventType::KeyDown, true), (CGEventType::KeyUp, false)] {
+            let event = new_event(&key, pressed).unwrap();
+            assert_eq!(read_key(kind, &event, 0), Some((key.clone(), pressed)));
+        }
+    }
+
+    #[test]
+    fn a_modifier_is_pressed_as_long_as_its_own_flag_is_set() {
+        let key = KeyCode("ShiftLeft".to_string());
+        let event = new_event(&key, true).unwrap();
+        for (flags, pressed) in [(SHIFT | 0x2, true), (SHIFT | 0x4, false), (0, false)] {
+            assert_eq!(
+                read_key(CGEventType::FlagsChanged, &event, flags),
+                Some((key.clone(), pressed))
+            );
+        }
     }
 
     #[test]

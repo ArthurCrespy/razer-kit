@@ -6,6 +6,6 @@ mod linux;
 pub(crate) mod macos;
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{post, run};
+pub(crate) use linux::{listen, post, run};
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{post, run};
+pub(crate) use macos::{listen, post, run};

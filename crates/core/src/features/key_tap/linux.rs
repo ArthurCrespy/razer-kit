@@ -14,6 +14,21 @@ pub(crate) fn run() -> Result<(), String> {
     rdev::grab(on_event).map_err(|e| format!("{e:?}"))
 }
 
+/// Blocks as long as the keys are reported to `on_key`, which cannot change them
+pub(crate) fn listen(on_key: fn(KeyCode, bool)) -> Result<(), String> {
+    rdev::listen(move |event| {
+        let (key, pressed) = match event.event_type {
+            EventType::KeyPress(key) => (key, true),
+            EventType::KeyRelease(key) => (key, false),
+            _ => return,
+        };
+        if let Some(key) = rdev_key_to_keycode(key) {
+            on_key(key, pressed);
+        }
+    })
+    .map_err(|e| format!("{e:?}"))
+}
+
 pub(crate) fn post(key: &KeyCode, pressed: bool) -> Result<(), String> {
     let target = parse_keycode(&key.0).ok_or_else(|| format!("unknown key {:?}", key.0))?;
     let event = if pressed {
