@@ -30,7 +30,7 @@ export const statusHtml = (ok, yes, no) =>
 // The name macOS gives to the Accessibility permission
 export const MACOS_PERMISSION = "System & App Protection Override";
 
-export const macosPermissionHtml = () => groupHtml("Permissions", `
+export const macosPermissionHtml = () => `
   <div class="rk-rows app-rows">
     <div class="rk-row">
       <span class="rk-row-label app-inline">${esc(MACOS_PERMISSION)} <span class="rk-tag">macOS</span></span>
@@ -38,6 +38,6 @@ export const macosPermissionHtml = () => groupHtml("Permissions", `
       <button type="button" class="rk-btn rk-btn-sm" data-action="open-accessibility" data-focus="open-accessibility">Open System Settings</button>
     </div>
   </div>
-`);
+`;
 
 export const batteryText = ({ level, charging }) => `${level}%${charging ? ", charging" : ""}`;

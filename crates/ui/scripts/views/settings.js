@@ -52,7 +52,7 @@ export function mountSettings(root) {
 
   function permissionsHtml() {
     const info = state.get("appInfo");
-    if (info?.os === "macos") return macosPermissionHtml();
+    if (info?.os === "macos") return groupHtml("Permissions", macosPermissionHtml());
     if (info?.os === "linux") {
       return groupHtml("Permissions", `
         <div class="rk-rows app-rows">
