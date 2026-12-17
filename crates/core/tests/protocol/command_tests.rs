@@ -1,4 +1,4 @@
-use razer_kit_core::protocol::command::{BACKLIGHT_LED, NOSTORE, SCROLL_LED, SIDE_LED, VARSTORE};
+use razer_kit_core::protocol::command::{BACKLIGHT_LED, LOGO_LED, NOSTORE, SCROLL_LED, VARSTORE};
 use razer_kit_core::protocol::packet::RazerPacket;
 
 fn crc_valid(buf: &[u8; 90]) -> bool {
@@ -367,24 +367,25 @@ fn test_set_dpi_stages() {
     let stages = [(800u16, 800u16), (1600, 1600), (3200, 3200)];
     let pkt = RazerPacket::set_dpi_stages(1, &stages);
     let buf = pkt.serialize();
-    assert_eq!(buf[5], 23, "data_size");
+    assert_eq!(buf[5], 0x26, "data_size");
     assert_eq!(buf[6], 0x04);
     assert_eq!(buf[7], 0x06);
     assert_eq!(buf[8], 0x00, "args[0]");
     assert_eq!(buf[9], 2, "args[1] active_stage+1 (1-indexed) = 2");
+    assert_eq!(buf[10], 3, "args[2] stage count");
 
-    assert_eq!(buf[10], 1, "stage 1 number");
-    let dpi1 = u16::from_be_bytes([buf[11], buf[12]]);
+    assert_eq!(buf[11], 0, "stage 1 number, 0-indexed");
+    let dpi1 = u16::from_be_bytes([buf[12], buf[13]]);
     assert_eq!(dpi1, 800, "stage 1 dpi_x");
-    let dpi1y = u16::from_be_bytes([buf[13], buf[14]]);
+    let dpi1y = u16::from_be_bytes([buf[14], buf[15]]);
     assert_eq!(dpi1y, 800, "stage 1 dpi_y");
 
-    assert_eq!(buf[17], 2, "stage 2 number");
-    let dpi2 = u16::from_be_bytes([buf[18], buf[19]]);
+    assert_eq!(buf[18], 1, "stage 2 number, 0-indexed");
+    let dpi2 = u16::from_be_bytes([buf[19], buf[20]]);
     assert_eq!(dpi2, 1600, "stage 2 dpi_x");
 
-    assert_eq!(buf[24], 3, "stage 3 number");
-    let dpi3 = u16::from_be_bytes([buf[25], buf[26]]);
+    assert_eq!(buf[25], 2, "stage 3 number, 0-indexed");
+    let dpi3 = u16::from_be_bytes([buf[26], buf[27]]);
     assert_eq!(dpi3, 3200, "stage 3 dpi_x");
 
     assert!(crc_valid(&buf));
@@ -442,7 +443,7 @@ fn test_set_scroll_smart_reel() {
     let buf = pkt.serialize();
     assert_eq!(buf[5], 0x02);
     assert_eq!(buf[6], 0x02);
-    assert_eq!(buf[7], 0x18);
+    assert_eq!(buf[7], 0x17);
     assert_eq!(buf[8], 0x00, "args[0]");
     assert_eq!(buf[9], 0x01, "args[1] enabled");
     assert!(crc_valid(&buf));
@@ -453,6 +454,6 @@ fn test_constants() {
     assert_eq!(VARSTORE, 0x01);
     assert_eq!(NOSTORE, 0x00);
     assert_eq!(BACKLIGHT_LED, 0x05);
-    assert_eq!(SCROLL_LED, 0x04);
-    let _ = SIDE_LED;
+    assert_eq!(SCROLL_LED, 0x01);
+    assert_eq!(LOGO_LED, 0x04);
 }
