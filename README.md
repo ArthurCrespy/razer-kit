@@ -76,7 +76,11 @@ This project would not exist without the remarkable work of Open-Source communit
 
 ## License
 
-GPLv3 — See [LICENSE](LICENSE)
+Copyright (C) 2026 Arthur Crespy
+
+razer-kit is free software, under the GNU General Public License version 3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
+
+The app bundles the Inter and JetBrains Mono fonts, under the SIL Open Font License 1.1. See [resources/licenses](resources/licenses).
 
 ## Disclaimer
 

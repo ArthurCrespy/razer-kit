@@ -30,6 +30,12 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "copyright": "Copyright (C) 2026 Arthur Crespy",
+    "resources": {
+      "../LICENSE": "licenses/razer-kit.txt",
+      "../resources/licenses/inter.txt": "licenses/inter.txt",
+      "../resources/licenses/jetbrains-mono.txt": "licenses/jetbrains-mono.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
