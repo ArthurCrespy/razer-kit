@@ -37,21 +37,7 @@ Windows is not (yet) on the roadmap, Synapse 4 works there and the immediate foc
 
 > The razer-kit is still in beta so it's gonna focus on my peripherals, then continuing with the most popular ones, before extending the list to the OpenRazer supported products
 
-### Keyboards
-
-| Device | PID | Status |
-|--------|-----|--------|
-| Razer Huntsman Mini | 0x0257 / 0x0269 | ✅ Priority |
-| Razer Huntsman V3 Pro | 0x02A6 | 🔄 Planned |
-| Razer BlackWidow V4 | 0x0287 | 🔄 Planned |
-
-### Mice
-
-| Device | PID | Status |
-|--------|-----|--------|
-| Razer Viper V3 Pro | 0x00C0 / 0x00C1 | 🔄 Planned |
-| Razer Basilisk V3 Pro | 0x00AA / 0x00AB | 🔄 Planned |
-| Razer Naga V2 HyperSpeed | 0x00B4 | 🔄 Planned |
+The status of every device, supported or planned, is tracked in the [device roadmap](https://github.com/users/ArthurCrespy/projects/5).
 
 ## Installation
 
