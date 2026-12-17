@@ -168,7 +168,7 @@ export function mountLighting(root) {
               </button>`).join("")}
           </div>
         </section>
-        <section class="rk-card app-card-settings">${settingsHtml()}</section>
+        ${controls.effect === "none" ? "" : `<section class="rk-card app-card-settings">${settingsHtml()}</section>`}
       </div>
     `);
   }
