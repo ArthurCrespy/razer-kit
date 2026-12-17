@@ -1013,7 +1013,6 @@ pub struct AppInfoDto {
     pub version: String,
     pub license: String,
     pub os: String,
-    pub config_dir: String,
     pub udev_installed: Option<bool>,
     pub udev_command: Option<String>,
 }
@@ -1032,7 +1031,6 @@ pub fn get_app_info() -> AppInfoDto {
         version: env!("CARGO_PKG_VERSION").to_string(),
         license: "GPL-3.0".to_string(),
         os: os.to_string(),
-        config_dir: "~/.config/razer-kit".to_string(),
         udev_installed: on_linux.then(udev_rules_installed),
         udev_command: on_linux.then(udev_install_command),
     }

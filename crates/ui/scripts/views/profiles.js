@@ -1,6 +1,7 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog, promptDialog } from "../components/dialog.js";
 import { noProfileHtml, pageHeaderHtml } from "../components/page-header.js";
+import { badgeHtml, factsHtml } from "../components/rows.js";
 import { icon } from "../icons.js";
 import {
   applyProfile, createProfile, deviceName, editProfile, findProfile, knownState, refreshProfiles, storeProfile, syncDraft,
@@ -12,13 +13,11 @@ import { defaultDeviceProfile, effectById, levelToPercent } from "../utils/light
 import { ledStrip } from "../utils/preview.js";
 import { relativeTime } from "../utils/time.js";
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 const deviceProfiles = (profile) => Object.values(profile.devices ?? {});
 
-const countsHtml = (devices) => {
+const counts = (devices) => {
   const total = (key) => devices.reduce((sum, d) => sum + d[key].length, 0);
-  return `<span>${plural(total("key_mappings"), "mapping")}</span><span>${plural(total("macros"), "macro")}</span>`;
+  return [["Mappings", total("key_mappings")], ["Macros", total("macros")]];
 };
 
 export function mountProfiles(root) {
@@ -35,14 +34,8 @@ export function mountProfiles(root) {
         <span class="rk-ledstrip" aria-hidden="true">
           ${ledStrip(main?.lighting).map((color) => `<span style="background: ${color ?? "var(--led-unlit)"}; opacity: ${color ? opacity : 1}"></span>`).join("")}
         </span>
-        <span class="app-profile-name">
-          <b>${esc(profile.name)}</b>
-          ${profile.id === state.get("activeProfileId") ? '<span class="rk-badge rk-badge-success"><span class="rk-dot" aria-hidden="true"></span>Active</span>' : ""}
-        </span>
-        <span class="app-profile-facts">
-          <span>${main ? effectById(main.lighting.type).label : "No device"}</span>
-          ${countsHtml(devices)}
-        </span>
+        <span class="app-profile-name"><b>${esc(profile.name)}</b></span>
+        ${factsHtml([["Effect", main ? effectById(main.lighting.type).label : ""], ...counts(devices)])}
       </button>
     `;
   }
@@ -51,13 +44,16 @@ export function mountProfiles(root) {
     return `
       <div class="app-profile-device">
         ${icon("keyboard", 20)}
-        <b>${esc(deviceName(device.pid))}</b>
-        <span>${effectById(device.lighting.type).label}</span>
-        <span>${levelToPercent(device.brightness)}%</span>
-        <span class="app-inline">${countsHtml([device])}</span>
-        <span class="app-grow"></span>
-        <button type="button" class="app-link" data-action="edit" data-value="${device.pid}" data-focus="edit-${device.pid}">Edit</button>
-        <button type="button" class="rk-btn rk-btn-sm rk-btn-danger" data-action="remove-device" data-value="${device.pid}">Remove from profile</button>
+        <span class="app-profile-device-text">
+          <b>${esc(deviceName(device.pid))}</b>
+          ${factsHtml([
+            ["Effect", effectById(device.lighting.type).label],
+            ["Brightness", `${levelToPercent(device.brightness)}%`],
+            ...counts([device]),
+          ])}
+        </span>
+        <button type="button" class="rk-btn rk-btn-sm" data-action="edit" data-value="${device.pid}" data-focus="edit-${device.pid}">Edit</button>
+        <button type="button" class="rk-btn rk-btn-sm rk-btn-danger-outline" data-action="remove-device" data-value="${device.pid}">Remove</button>
       </div>
     `;
   }
@@ -89,9 +85,9 @@ export function mountProfiles(root) {
         </div>
         <div class="app-file">
           ${icon("file", 14)}
-          <span class="app-path">${esc(state.get("appInfo")?.config_dir ?? "")}/profiles/${esc(profile.id)}.json</span>
+          <span class="app-path">${esc(profile.id)}.json</span>
           <span class="app-grow"></span>
-          <span>Modified ${esc(relativeTime(profile.updated_at))}</span>
+          ${badgeHtml("neutral", `Modified ${relativeTime(profile.updated_at)}`)}
           <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal</button>
         </div>
       </section>
@@ -102,9 +98,9 @@ export function mountProfiles(root) {
     const profile = selected();
     setHtml(root, `
       ${pageHeaderHtml("Profiles", `
-        <button type="button" class="rk-btn" data-action="import" data-focus="import">${icon("import")}Import JSON</button>
-        <button type="button" class="rk-btn rk-btn-primary" data-action="new-profile" data-focus="new-profile">${icon("plus")}New profile</button>
-      `)}
+        <button type="button" class="rk-btn" data-action="import" data-focus="import">Import</button>
+        <button type="button" class="rk-btn rk-btn-primary" data-action="export-all" data-focus="export-all"${profile ? "" : " disabled"}>Export</button>
+      `, `<button type="button" class="rk-btn" data-action="new-profile" data-focus="new-profile">${icon("plus")}New profile</button>`)}
       ${profile ? `
         <div class="app-profiles">${state.get("profiles").map(cardHtml).join("")}</div>
         ${detailsHtml(profile)}
@@ -151,6 +147,7 @@ export function mountProfiles(root) {
       selectedId = id;
       await store({ ...profile, id, name: `${profile.name} copy`, created_at: new Date().toISOString() });
     }),
+    "export-all": guard(() => api.exportAllProfiles()),
     export: guard((_, profile) => api.exportProfile(profile.id)),
     delete: guard(async (_, profile) => {
       const ok = await confirmDialog({

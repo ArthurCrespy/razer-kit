@@ -44,4 +44,11 @@ export const macosPermissionHtml = () => `
   </div>
 `;
 
+// `facts` are `[label, value]` pairs
+export const factsHtml = (facts) => `
+  <span class="app-facts">
+    ${facts.map(([label, value]) => `<span>${label} ${value === "" ? "none" : `<b>${esc(value)}</b>`}</span>`).join("")}
+  </span>
+`;
+
 export const batteryText = ({ level, charging }) => `${level}%${charging ? ", charging" : ""}`;

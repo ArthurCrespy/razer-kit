@@ -113,7 +113,10 @@ b { font-weight: 600; }
 .app-profile-name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); font-size: 15px; overflow-wrap: anywhere; }
 .app-profile-facts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); color: var(--ink-secondary); font-size: 12px; }
 .app-profile-device { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-14); padding: var(--space-12) var(--space-14); border: 1px solid var(--divider); border-radius: var(--radius-xl); }
-.app-profile-device > b, .app-profile-device > svg { color: var(--ink); }
+.app-facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-14); color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.app-facts b { color: var(--ink); font-weight: 500; }
+.app-profile-device-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: var(--space-2); }
+.app-profile-device b, .app-profile-device > svg { color: var(--ink); }
 .app-add-device { width: auto; align-self: flex-start; padding-right: var(--space-14); }
 .app-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10); padding-top: var(--space-14); border-top: 1px solid var(--divider); color: var(--ink-secondary); }
 .app-file .app-path { color: var(--ink); }
