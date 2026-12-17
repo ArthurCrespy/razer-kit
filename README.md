@@ -43,7 +43,7 @@ The status of every device, supported or planned, is tracked in the [device road
 
 ### macOS
 
-Download the `.dmg` from GitHub Releases, drag it into Applications. The app is signed and notarized. Works with Gatekeeper enabled.
+Download the `.dmg` from GitHub Releases, drag it into Applications. The `.dmg` is only signed and notarized when it is built with a Developer ID certificate, see `scripts/build-macos.sh`.
 
 ### Linux
 
