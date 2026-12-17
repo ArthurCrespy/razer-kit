@@ -122,7 +122,7 @@ export function mountRemap(root) {
           <span class="rk-keychip">${esc(keyLabel(target.source))}</span>
           <span>on ${layerName()}</span>` : '<h2 class="rk-card-title">Select a key</h2>'}
       </div>
-      <div class="rk-tiles app-tiles-3" role="group" aria-label="Action">
+      <div class="rk-tiles" role="group" aria-label="Action">
         ${ACTION_TYPES.map((t) => `<button type="button" class="rk-tile rk-tile-compact" data-action="type" data-value="${t.id}" data-focus="type-${t.id}" ${pressed(target.source != null && t.id === edit.type)}${target.source ? "" : " disabled"}>${t.label}</button>`).join("")}
       </div>
       <div class="app-action-row">${actionRowHtml()}</div>
@@ -137,7 +137,7 @@ export function mountRemap(root) {
     const list = layerMappings(mappings(), target.layer);
     return `
       <h2 class="rk-card-title">${layerName()} mappings</h2>
-      <div class="rk-list">
+      <div class="rk-list app-mappings">
         ${list.map((m) => `
           <button type="button" class="rk-list-row app-mapping" data-action="select" data-value="${esc(m.source)}" data-focus="mapping-${esc(m.source)}" ${pressed(m.source === target.source)}>
             <span class="rk-keychip">${esc(keyLabel(m.source))}</span>
@@ -165,7 +165,7 @@ export function mountRemap(root) {
       <section class="rk-card app-hero" aria-label="Keyboard">
         ${deckHtml({ describe: describeKey, interactive: true, label: "Keys" })}
       </section>
-      <div class="app-grid app-grid-wide">
+      <div class="app-stack">
         <section class="rk-card" aria-label="Mapping editor" data-editor>${editorHtml()}</section>
         <section class="rk-card app-card-tight">${listHtml()}</section>
       </div>

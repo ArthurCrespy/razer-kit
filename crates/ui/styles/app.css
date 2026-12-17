@@ -34,7 +34,8 @@ b { font-weight: 600; }
 
 /* Cards */
 .app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-16); }
-.app-grid-wide { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.app-stack { display: flex; flex-direction: column; gap: var(--space-16); }
+.app-stack .rk-tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .app-card-tight { gap: var(--space-12); }
 .app-card-settings { gap: 18px; }
 .app-card-foot { margin-top: auto; display: flex; justify-content: flex-end; gap: var(--space-8); }
@@ -68,8 +69,6 @@ b { font-weight: 600; }
 .app-silhouette-row span { flex: 1 1 0; height: 28px; border-radius: var(--radius-sm); background: #2b2c30; box-shadow: inset 0 -4px 0 #232427; }
 
 /* Lighting */
-.app-lighting-cards { display: flex; flex-direction: column; gap: var(--space-16); }
-.app-lighting-cards .rk-tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .app-settings-columns { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(64px, auto); gap: 18px var(--space-40); }
 .app-settings-column { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; min-width: 0; }
 .rk-swatch:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -84,7 +83,6 @@ b { font-weight: 600; }
 /* Remap */
 .app-key-hold { --led: var(--led-mint); }
 .app-hold-picker { width: 150px; }
-.app-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
 .rk-tile:disabled { opacity: 0.45; cursor: not-allowed; }
 .app-editor-head { min-height: 24px; }
 .app-action-row { display: flex; align-items: center; gap: var(--space-10); min-height: var(--size-control-lg); color: var(--ink-secondary); }
@@ -93,6 +91,7 @@ b { font-weight: 600; }
 .app-action-field { flex: 1; min-width: 0; padding: 0 var(--space-12); display: flex; align-items: center; gap: var(--space-6); border-color: var(--border-control); }
 .app-action-field::placeholder, .app-placeholder { color: var(--ink-muted); opacity: 1; }
 .app-chip-plain { box-shadow: inset 0 -3px 0 var(--led-off); }
+.app-mappings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4) var(--space-16); }
 .app-mapping[aria-pressed="true"] { box-shadow: none; }
 .app-mapping svg { color: var(--ink-muted); }
 .rk-list { min-width: 0; }
