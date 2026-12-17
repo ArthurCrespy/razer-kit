@@ -5,14 +5,14 @@ import { draft } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { mountMacros } from "../scripts/views/macros.js";
 
-function open(macros) {
+function open(macros, key_mappings = []) {
   const root = { innerHTML: "", contains: () => false, addEventListener() {}, querySelector: () => null };
   globalThis.document = { activeElement: null };
   globalThis.window = { scrollX: 0, scrollY: 0 };
   state.set("selectedPid", 1);
   state.set("profiles", [{ id: "a", name: "A", devices: {} }]);
   state.set("activeProfileId", "a");
-  draft.load({ pid: 1, key_mappings: [], macros, hypershift_key: null });
+  draft.load({ pid: 1, key_mappings, macros, hypershift_key: null });
   mountMacros(root).destroy();
   return root.innerHTML;
 }
@@ -33,6 +33,18 @@ test("the cards and tools follow what the macro holds", () => {
   assert.match(filled, /aria-label="Events"/);
   assert.match(filled, /aria-label="Selected event"/);
   assert.ok(!isDisabled(filled, "test"));
+});
+
+test("a macro names its key, unless it has several", () => {
+  const openOn = (...sources) => open(
+    [{ id: "m", name: "Copy", events: [] }],
+    sources.map((source) => ({ source, layer: "standard", action: { run_macro: "m" } })),
+  );
+  assert.match(openOn(), /Not assigned/);
+  assert.match(openOn("KeyA"), /A on Standard/);
+  const several = openOn("KeyA", "KeyB");
+  assert.match(several, /Multiple keys[^]*Assigned to multiple keys/);
+  assert.doesNotMatch(several, /on Standard/);
 });
 
 test("the selected event shows its key", () => {

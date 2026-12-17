@@ -23,7 +23,16 @@ const swallow = (event) => {
 
 const layerName = (mapping) => (mapping.layer === "standard" ? "Standard" : "Hypershift");
 
-const assignedText = (mapping) => `${keyLabel(mapping.source)} on ${layerName(mapping)}`;
+function assignedText([mapping, ...others]) {
+  if (!mapping) return "Not assigned";
+  return others.length ? "Multiple keys" : `${keyLabel(mapping.source)} on ${layerName(mapping)}`;
+}
+
+function assignedHtml([mapping, ...others]) {
+  if (!mapping) return "<span>Not assigned</span>";
+  if (others.length) return "<span>Assigned to multiple keys</span>";
+  return `<span>Assigned to</span><span class="rk-keychip">${esc(keyLabel(mapping.source))}</span><span>on ${layerName(mapping)}</span>`;
+}
 
 export function mountMacros(root) {
   let selectedId = draft.get().macros[0]?.id ?? null;
@@ -53,8 +62,7 @@ export function mountMacros(root) {
     `<button type="button" class="rk-btn" data-action="new" data-focus="new"${recording ? " disabled" : ""}>${icon("plus")}New macro</button>`;
 
   function cardHtml(macro) {
-    const [mapping] = mappingsOf(macro.id);
-    const keys = macro.events.filter((e) => e.type === "key_down");
+    const keys =macro.events.filter((e) => e.type === "key_down");
     const count = macro.events.length;
     return `
       <button type="button" class="rk-profile app-profile" data-action="select" data-value="${esc(macro.id)}" data-focus="macro-${esc(macro.id)}" ${pressed(macro.id === selectedId)}>
@@ -64,7 +72,7 @@ export function mountMacros(root) {
         <span class="app-profile-name"><b>${esc(macro.name)}</b></span>
         <span class="app-profile-facts">
           <span>${count} event${count === 1 ? "" : "s"}</span>
-          <span>${mapping ? esc(assignedText(mapping)) : "Not assigned"}</span>
+          <span>${esc(assignedText(mappingsOf(macro.id)))}</span>
         </span>
       </button>
     `;
@@ -120,8 +128,8 @@ export function mountMacros(root) {
   function detailsHtml(macro) {
     const { events } = macro;
     const locked = recording ? " disabled" : "";
-    const [mapping] = mappingsOf(macro.id);
-    const tool = (action, label, glyph, danger = "") =>
+    const assigned = mappingsOf(macro.id);
+    const tool =(action, label, glyph, danger = "") =>
       `<button type="button" class="rk-icon-btn ${danger}" data-action="${action}" data-focus="${action}" aria-label="${label}"${locked}>${icon(glyph)}</button>`;
     return `
       <section class="rk-card" aria-label="Macro details">
@@ -142,11 +150,9 @@ export function mountMacros(root) {
         ${testHtml(macro)}
         <div class="app-file">
           ${icon("remap", 14)}
-          ${mapping
-            ? `<span>Assigned to</span><span class="rk-keychip">${esc(keyLabel(mapping.source))}</span><span>on ${layerName(mapping)}</span>`
-            : "<span>Not assigned</span>"}
+          ${assignedHtml(assigned)}
           <span class="app-grow"></span>
-          <button type="button" class="rk-btn rk-btn-sm" data-action="assigned" data-focus="assigned"${locked}>${mapping ? "Edit" : "Assign"}</button>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="assigned" data-focus="assigned"${locked}>${assigned.length ? "Edit" : "Assign"}</button>
         </div>
       </section>
     `;
@@ -255,8 +261,8 @@ export function mountMacros(root) {
       render();
     },
     assigned: () => {
-      const [mapping] = mappingsOf(selectedId);
-      if (mapping) openMapping(mapping.layer, mapping.source);
+      const [mapping, ...others] = mappingsOf(selectedId);
+      if (mapping && !others.length) openMapping(mapping.layer, mapping.source);
       state.set("currentView", "remap");
     },
     record: () => (recording ? stopRecording() : startRecording()),
