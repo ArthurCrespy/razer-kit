@@ -1,0 +1,37 @@
+name: Install Tauri system dependencies
+description: Install the apt packages that Tauri needs, from a cache of the .deb files
+
+runs:
+  using: composite
+  steps:
+    # Renewed every week, since the distribution updates its packages
+    - name: Pick the cache key
+      id: cache-key
+      shell: bash
+      run: echo "value=$(lsb_release -rs)-$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+
+    # Only the .deb files: apt also keeps there a lock and a folder that only root can read
+    - name: Cache the packages
+      uses: actions/cache@v4
+      with:
+        path: ~/apt-archives/*.deb
+        key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ steps.cache-key.outputs.value }}-${{ hashFiles('.github/actions/linux-deps/action.yml') }}
+
+    - name: Install the packages
+      shell: bash
+      run: |
+        mkdir -p ~/apt-archives/partial
+        sudo apt-get update
+        sudo apt-get install -y \
+          -o Dir::Cache::Archives="$HOME/apt-archives" \
+          -o APT::Keep-Downloaded-Packages=true \
+          libwebkit2gtk-4.1-dev \
+          libgtk-3-dev \
+          libayatana-appindicator3-dev \
+          librsvg2-dev \
+          libssl-dev \
+          libxdo-dev \
+          libudev-dev \
+          pkg-config \
+          build-essential \
+          file
