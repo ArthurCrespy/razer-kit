@@ -66,6 +66,14 @@ mod tests {
     }
 
     #[test]
+    fn bundled_rules_give_access_to_the_active_session_only() {
+        for rule in RULES.lines().filter(|l| !l.starts_with('#')) {
+            assert!(rule.contains("MODE=\"0660\""), "{rule}");
+            assert!(rule.contains("TAG+=\"uaccess\""), "{rule}");
+        }
+    }
+
+    #[test]
     fn installed_detection_looks_for_the_rules_file() {
         let dir = std::env::temp_dir().join(format!("razer-kit-udev-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

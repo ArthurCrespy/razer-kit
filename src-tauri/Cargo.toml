@@ -3,6 +3,7 @@ name = "razer-kit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [lib]
 name = "razer_kit_lib"

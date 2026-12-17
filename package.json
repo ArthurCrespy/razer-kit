@@ -2,6 +2,7 @@
   "name": "razer-kit",
   "private": true,
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri dev",
     "tokens": "node crates/ui/tools/generate-tokens.mjs",
+    "licenses": "cargo about generate --workspace --locked --fail -o resources/licenses/rust-crates.txt about.hbs",
     "test": "node --test crates/ui/tests/*.test.js"
   },
   "dependencies": {

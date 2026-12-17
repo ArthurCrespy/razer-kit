@@ -5,9 +5,8 @@ use super::packet::RazerPacket;
 pub const VARSTORE: u8 = 0x01;
 pub const NOSTORE: u8 = 0x00;
 pub const BACKLIGHT_LED: u8 = 0x05;
-pub const SCROLL_LED: u8 = 0x04;
+pub const SCROLL_LED: u8 = 0x01;
 pub const LOGO_LED: u8 = 0x04;
-pub const SIDE_LED: u8 = 0x08;
 
 impl RazerPacket {
     /// Apply a static single-colour lighting effect
@@ -272,13 +271,13 @@ impl RazerPacket {
 
     pub fn set_dpi_stages(active_stage: u8, stages: &[(u16, u16)]) -> RazerPacket {
         let count = stages.len().min(5);
-        let data_size = 2 + (count as u8 * 7);
-        let mut pkt = RazerPacket::new(0x04, 0x06, data_size);
+        let mut pkt = RazerPacket::new(0x04, 0x06, 0x26);
         pkt.arguments[0] = 0x00;
         pkt.arguments[1] = active_stage + 1; // 1-indexed
+        pkt.arguments[2] = count as u8;
         for (i, &(dpi_x, dpi_y)) in stages.iter().enumerate().take(count) {
-            let offset = 2 + i * 7;
-            pkt.arguments[offset] = (i + 1) as u8;
+            let offset = 3 + i * 7;
+            pkt.arguments[offset] = i as u8;
             pkt.arguments[offset + 1] = (dpi_x >> 8) as u8;
             pkt.arguments[offset + 2] = (dpi_x & 0xFF) as u8;
             pkt.arguments[offset + 3] = (dpi_y >> 8) as u8;
@@ -315,7 +314,7 @@ impl RazerPacket {
     }
 
     pub fn set_scroll_smart_reel(enabled: u8) -> RazerPacket {
-        let mut pkt = RazerPacket::new(0x02, 0x18, 0x02);
+        let mut pkt = RazerPacket::new(0x02, 0x17, 0x02);
         pkt.arguments[0] = 0x00;
         pkt.arguments[1] = enabled;
         pkt

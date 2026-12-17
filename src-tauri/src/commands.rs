@@ -1032,7 +1032,7 @@ pub fn get_app_info() -> AppInfoDto {
     let on_linux = cfg!(target_os = "linux");
     AppInfoDto {
         version: env!("CARGO_PKG_VERSION").to_string(),
-        license: "GPL-3.0".to_string(),
+        license: env!("CARGO_PKG_LICENSE").to_string(),
         os: os.to_string(),
         udev_installed: on_linux.then(udev_rules_installed),
         udev_command: on_linux.then(udev_install_command),

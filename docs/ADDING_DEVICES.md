@@ -38,10 +38,11 @@ entry will show both the Vendor ID and the Product ID in hexadecimal.
 Alternatively, run this in a terminal:
 
 ```sh
-system_profiler SPUSBDataType | grep -A 10 "Razer"
+system_profiler SPUSBHostDataType | grep -A 10 "Razer"
 ```
 
-Look for a line like `Product ID: 0x0257`.
+Look for a line like `USB Product ID: 0x0257`. If the command prints nothing, which
+happens on older versions of macOS, replace `SPUSBHostDataType` with `SPUSBDataType`.
 
 ### On Linux
 
@@ -85,17 +86,18 @@ and is the primary source used when building razer-kit.
 2. For keyboards, the relevant file is `driver/razerkbd_driver.c`.
    For mice, it is `driver/razermouse_driver.c`.
 
-3. Find the `RAZER_USB_DEVICE` macro that declares the PID. The surrounding
-   code and comments will tell you:
-   - The **transaction ID** (almost always `0x1F` for Synapse 3+ devices).
-   - Whether the device needs **driver mode** (`set_device_mode(0x03, 0x00)`).
+3. The `.h` file next to it gives the `USB_DEVICE_ID_RAZER_*` constant of the PID. The
+   `case` lines that use this constant in the `.c` file will tell you:
+   - The **transaction ID** (`0x1F` for most Synapse 3+ devices).
    - Which **LED zones** it exposes.
-   - The **key matrix dimensions**.
+   - The **delay** before reading a response (`*_WAIT_US`).
 
-4. Also check the Python daemon for timing hints:
+4. Also check the Python daemon for the **key matrix dimensions** (`MATRIX_DIMS`), the
+   **polling rates** (`POLL_RATES`) and the **driver mode** (`DRIVER_MODE`, on the class
+   of the device or on its parent):
 
    ```sh
-   grep -r "0x0257" /tmp/openrazer/pylib/
+   grep -r -A 12 "0x0257" /tmp/openrazer/daemon/openrazer_daemon/hardware/
    ```
 
 If the device is not in OpenRazer, you will need to capture USB traffic yourself.
@@ -113,7 +115,7 @@ Before filling in the JSON, answer these questions about the device:
 | Wired, wireless, or both? | Product page; wireless devices usually have two PIDs |
 | Does it have per-key RGB? (keyboard) | Product page; look for "Chroma per-key" or a 6×22 matrix |
 | What LED zones does it have? (mouse) | OpenRazer source; common zones: `logo`, `scroll` |
-| Does it need driver mode? | OpenRazer: search for `set_device_mode` near the PID |
+| Does it need driver mode? | OpenRazer daemon: `DRIVER_MODE` of the device class or of its parent |
 | What DPI range and stages? (mouse) | Product page; OpenRazer for the exact max |
 | What polling rates does it support? | Product page; OpenRazer for the list |
 | Does it support battery queries? | Wireless devices almost always do |
@@ -149,9 +151,11 @@ of the Hypershift "Hold" menu. Do not list a key that does show up, even if raze
 
 ### Known quirks
 
+Only `RequiresDriverMode` changes what razer-kit does for now, the other names are reserved.
+
 | Quirk string | Meaning |
 |---|---|
-| `RequiresDriverMode` | The device must be put into driver mode (`0x03, 0x00`) before accepting lighting/custom-frame commands. Common on Huntsman V3 Pro and BlackWidow V4 Pro. |
+| `RequiresDriverMode` | The device must be put into driver mode (`0x03, 0x00`) before accepting lighting/custom-frame commands. |
 | `WheelEffect` | The device exposes a dedicated scroll-wheel RGB zone addressable as a separate LED. BlackWidow V4 family. |
 | `ExtendedPollingRate` | Supports polling rates above 1000 Hz (2000/4000/8000 Hz). |
 | `ReceiverProxy` | The PID belongs to the USB receiver dongle, not the peripheral itself. Commands are proxied. Naga V2 HyperSpeed. |
@@ -180,6 +184,9 @@ razer-kit falls back to the interface number:
 
 - **Keyboards**: interface number `2`
 - **Mice**: interface number `0`
+
+This fallback does not find the devices that use another interface, such as the
+BlackWidow V4 (interface `3` in OpenRazer).
 
 You do not need to configure this in `devices.json`. The manager (`crates/core/src/hid/manager.rs`)
 handles both methods automatically. However, if your device uses a non-standard
@@ -256,7 +263,7 @@ path is needed.
     "battery": true,
     "scroll_mode": false
   },
-  "wait_us": { "wired": [600, 800], "wireless": [900, 1000] },
+  "wait_us": { "wired": [600, 800], "wireless": [31000, 31100] },
   "quirks": []
 }
 ```
@@ -269,11 +276,11 @@ path is needed.
 | `pids` | array | One object per USB PID. `pid` is the hex string (e.g. `"0x0257"`). `variant` is a short label: `"US"`, `"JP"`, `"Wired"`, `"Wireless"`, `"Receiver"`, `"Full"`, `"TKL"`, `"Mini"`, etc. |
 | `type` | `"keyboard"` or `"mouse"` | Physical device category. |
 | `connection` | `"wired"`, `"wireless"`, or `"dual"` | Use `"dual"` when the device has both a wired PID and a wireless PID. |
-| `transaction_id` | hex string | Always `"0x1F"` for Synapse 3+ devices. Use `"0xFF"` only for very old (pre-2016) devices. |
+| `transaction_id` | hex string | The transaction ID of the device in OpenRazer. Not used by the code yet, which always sends `0x1F`: a device that needs another value requires a code change. |
 | `api` | `"extended"` or `"standard"` | Always `"extended"` for any device supported by Synapse 3 or later. The standard API is legacy and not actively maintained in razer-kit. |
 | `matrix` | `{ "rows": N, "cols": N }` | Keyboard LED matrix dimensions. Omit for mice. Full-size and TKL: `6×22`. Huntsman Mini (60%): `5×15`. |
 | `layout` | string | Keyboard form factor: `"full"`, `"tkl"`, `"60%"`. Omit for mice. |
-| `led_zones` | string array | Mouse LED zone names: `"logo"`, `"scroll"`, `"side"`. Omit for keyboards (the matrix covers all zones). |
+| `led_zones` | string array | Mouse LED zone names: `"logo"` and `"scroll"`, any other is ignored. Omit for keyboards (the matrix covers all zones). |
 | `features.lighting` | string array | Supported effect names. Valid values: `"static"`, `"breathing"`, `"spectrum"`, `"wave"`, `"reactive"`, `"starlight"`, `"custom_frame"`, `"wheel"`, `"none"`. |
 | `features.brightness` | boolean | Whether brightness control is supported. |
 | `features.game_mode` | boolean | Whether the Game Mode key (disables the Windows key) is present. Keyboards only. |
@@ -288,7 +295,7 @@ path is needed.
 | `features.dial` | boolean | Optional. Whether the device has an analog dial (BlackWidow V4 Pro). |
 | `features.side_buttons` | integer | Optional. Number of side buttons (Naga family). |
 | `firmware_keys` | string array | Optional. Keys the firmware handles alone, so that they can be neither remapped nor used as the Hypershift key. Uses the key codes of `parse_keycode` in `crates/core/src/features/mapping.rs`, for example `"Function"` for Fn. Keyboards only. See [Firmware keys](#firmware-keys). |
-| `wait_us` | array or object | Microsecond delay range between feature-report write and read. Use `[min, max]` for single-connection devices. Use `{ "wired": [min, max], "wireless": [min, max] }` for dual devices. Typical values: wired `[600, 800]`, wireless `[900, 1000]`. |
+| `wait_us` | array or object | Microsecond delay range between feature-report write and read. Use `[min, max]` for single-connection devices. Use `{ "wired": [min, max], "wireless": [min, max] }` for dual devices. razer-kit waits for the minimum: take it from the `*_WAIT_US` constant of the device in OpenRazer, from `600` for wired keyboards to `59900` for some wireless mice. |
 | `quirks` | string array | Known quirks for this device. See the quirk table in Step 3. Empty array if none. |
 
 ### Adding a device with multiple regional variants
@@ -427,7 +434,8 @@ Before opening the PR, verify:
 
 | Value | Devices |
 |---|---|
-| `0x1F` | All Synapse 3+ devices (all razer-kit target devices) |
+| `0x1F` | Most Synapse 3+ devices |
+| `0x9F` | Some recent keyboards, mostly wireless |
 | `0x3F` | Legacy devices (BlackWidow Chroma 2016 and earlier) |
 | `0xFF` | Very old devices (pre-2016) |
 
@@ -435,9 +443,8 @@ Before opening the PR, verify:
 
 | String | LED ID byte | Description |
 |---|---|---|
-| `"logo"` | `0x01` | Main logo LED or keyboard backlight |
-| `"scroll"` | `0x04` | Scroll wheel LED |
-| `"side"` | `0x08` | Side strip LEDs (Naga family) |
+| `"logo"` | `0x04` | Logo LED |
+| `"scroll"` | `0x01` | Scroll wheel LED |
 
 ### Keyboard matrix sizes by form factor
 
