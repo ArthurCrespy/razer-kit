@@ -4,10 +4,10 @@ import { canSave, createProfile, discardDraft, draft, saveToDevice } from "../se
 import { state } from "../state.js";
 import { esc } from "../utils/dom.js";
 
-export function pageHeaderHtml(title, actions = "") {
+export function pageHeaderHtml(title, actions = "", beside = "") {
   return `
     <header class="rk-page-header">
-      <h1 class="rk-page-title">${esc(title)}</h1>
+      <div class="app-page-heading"><h1 class="rk-page-title">${esc(title)}</h1>${beside}</div>
       <div class="rk-actions">${actions}</div>
     </header>
   `;

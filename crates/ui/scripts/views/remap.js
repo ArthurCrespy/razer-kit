@@ -1,5 +1,6 @@
 import { api, reportError } from "../api.js";
 import { deckHtml, keyName, layoutKeys } from "../components/deck.js";
+import { openMenu, pickerHtml } from "../components/menu.js";
 import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, remapErrorHtml, syncDraftButtons,
 } from "../components/page-header.js";
@@ -60,18 +61,17 @@ export function mountRemap(root) {
     };
   }
 
-  function holdKeyHtml() {
-    if (target.layer !== "hypershift") return "";
-    const current = holdKey();
-    const options = current && !HOLD_KEYS.includes(current) ? [current, ...HOLD_KEYS] : HOLD_KEYS;
+  function layerHtml() {
+    const hypershift = holdKey() ? `Hypershift (${keyLabel(holdKey())})` : "Hypershift";
     return `
-      <label class="app-inline">
-        Hold
-        <select class="rk-select app-select-sm" data-input="hold-key" data-focus="hold-key">
-          <option value="">Choose a key</option>
-          ${options.map((key) => `<option value="${esc(key)}"${key === current ? " selected" : ""}>${esc(keyLabel(key))}</option>`).join("")}
-        </select>
-      </label>
+      <div class="rk-segmented" role="group" aria-label="Layer">
+        ${[["standard", "Standard"], ["hypershift", hypershift]].map(([id, label]) => `<button type="button" class="rk-segment" data-action="layer" data-value="${id}" data-focus="layer-${id}" ${pressed(id === target.layer)}>${esc(label)}</button>`).join("")}
+      </div>
+      ${target.layer === "hypershift" ? `
+        <div class="app-inline">
+          Hold
+          ${pickerHtml({ action: "hold-key", label: "Hold", text: holdKey() ? keyLabel(holdKey()) : "Choose a key", className: "app-hold-picker" })}
+        </div>` : ""}
     `;
   }
 
@@ -97,13 +97,10 @@ export function mountRemap(root) {
       }
       case "run_macro":
         return macros().length ? `
-          <label class="app-inline">
+          <div class="app-inline">
             Macro
-            <select class="rk-select app-grow" data-input="macro" data-focus="macro">
-              <option value="">Choose a macro</option>
-              ${macros().map((m) => `<option value="${esc(m.id)}"${m.id === edit.value ? " selected" : ""}>${esc(m.name)}</option>`).join("")}
-            </select>
-          </label>` : `
+            ${pickerHtml({ action: "macro", label: "Macro", text: macros().find((m) => m.id === edit.value)?.name ?? "Choose a macro", className: "app-grow" })}
+          </div>` : `
           <div class="app-inline">
             <span>No macro yet.</span>
             <button type="button" class="rk-btn rk-btn-sm" data-action="open-macros">Open Macros</button>
@@ -151,7 +148,7 @@ export function mountRemap(root) {
   function listHtml() {
     const list = layerMappings(mappings(), target.layer);
     return `
-      <h2 class="rk-card-title">${layerName()} mappings</h2>
+      <h2 class="rk-card-title">${layerName()} mappings${list.length ? ` · ${list.length}` : ""}</h2>
       ${list.length ? "" : '<p class="app-note">No key is remapped on this layer.</p>'}
       <div class="rk-list">
         ${list.map((m) => `
@@ -175,20 +172,10 @@ export function mountRemap(root) {
       setHtml(root, `${header}<section class="rk-card"><div class="rk-empty"><p>Remapping is available on keyboards only.</p></div></section>`);
       return;
     }
-    const count = layerMappings(mappings(), target.layer).length;
-    const hypershift = holdKey() ? `Hypershift (${keyLabel(holdKey())})` : "Hypershift";
     setHtml(root, `
-      ${header}
-      <section class="rk-card app-hero-remap" aria-label="Keyboard">
-        <div class="app-deck-bar">
-          <div class="app-inline">
-            <div class="rk-segmented" role="group" aria-label="Layer">
-              ${[["standard", "Standard"], ["hypershift", hypershift]].map(([id, label]) => `<button type="button" class="rk-segment" data-action="layer" data-value="${id}" data-focus="layer-${id}" ${pressed(id === target.layer)}>${esc(label)}</button>`).join("")}
-            </div>
-            ${holdKeyHtml()}
-          </div>
-          <span class="app-legend"><span aria-hidden="true"></span>Remapped · ${count} ${count === 1 ? "key" : "keys"}</span>
-        </div>
+      ${pageHeaderHtml("Remap", draftButtonsHtml(), layerHtml())}
+      ${remapErrorHtml()}
+      <section class="rk-card app-hero" aria-label="Keyboard">
         ${deckHtml({ describe: describeKey, interactive: true, label: "Keys" })}
       </section>
       <div class="app-grid app-grid-wide">
@@ -245,6 +232,25 @@ export function mountRemap(root) {
       renderEditor();
     },
     record,
+    "hold-key": (el) => {
+      const current = holdKey() ?? "";
+      const keys = !current || HOLD_KEYS.includes(current) ? HOLD_KEYS : [current, ...HOLD_KEYS];
+      openMenu(el, {
+        label: "Hold",
+        options: [["", "None"], ...keys.map((key) => [key, keyLabel(key)])],
+        current,
+        onPick: (key) => editRemap({ hypershift_key: key || null }),
+      });
+    },
+    macro: (el) => openMenu(el, {
+      label: "Macro",
+      options: macros().map((m) => [m.id, m.name]),
+      current: edit.value,
+      onPick: (id) => {
+        edit = { ...edit, value: id };
+        renderEditor();
+      },
+    }),
     "open-macros": () => state.set("currentView", "macros"),
     browse: async () => {
       try {
@@ -262,16 +268,6 @@ export function mountRemap(root) {
   root.addEventListener("click", (event) => {
     const el = event.target.closest("button[data-key]");
     if (el && !el.disabled) select(toKeyCode(el.dataset.key));
-  });
-
-  root.addEventListener("change", (event) => {
-    const { input } = event.target.dataset;
-    if (input === "hold-key") {
-      editRemap({ hypershift_key: event.target.value || null });
-    } else if (input === "macro") {
-      edit = { ...edit, value: event.target.value || null };
-      renderEditor();
-    }
   });
 
   root.addEventListener("input", (event) => {
