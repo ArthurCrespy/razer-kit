@@ -38,4 +38,6 @@ path = "tests/storage/storage_tests.rs"
 rdev = { version = "0.5", features = ["unstable_grab"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
 rdev = { version = "0.5", features = ["unstable_grab"] }

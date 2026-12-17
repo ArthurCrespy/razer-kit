@@ -1,14 +1,18 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::error::RazerError;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::features::key_engine::{Bindings, KeyEngine};
 use serde::{Deserialize, Serialize};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
-    Arc, Mutex, MutexGuard,
+    Arc, LazyLock, Mutex, MutexGuard,
 };
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::thread;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct KeyCode(pub String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,66 +39,6 @@ pub struct KeyMapping {
     pub action: KeyAction,
     #[serde(default)]
     pub layer: Layer,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum LayerLookup<'a, A> {
-    Swallow,
-    Action(&'a A),
-    PassThrough,
-}
-
-/// Standard and hypershift mapping tables and the held state of the hypershift key
-/// Pure data: the grab callback feeds it events
-pub struct LayeredMap<K, A> {
-    standard: std::collections::HashMap<K, A>,
-    hypershift: std::collections::HashMap<K, A>,
-    hypershift_keys: std::collections::HashSet<K>,
-    held: std::sync::atomic::AtomicBool,
-}
-
-impl<K: std::hash::Hash + Eq, A> LayeredMap<K, A> {
-    pub fn new(
-        standard: std::collections::HashMap<K, A>,
-        hypershift: std::collections::HashMap<K, A>,
-        hypershift_keys: std::collections::HashSet<K>,
-    ) -> Self {
-        Self {
-            standard,
-            hypershift,
-            hypershift_keys,
-            held: std::sync::atomic::AtomicBool::new(false),
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.standard.len() + self.hypershift.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    pub fn resolve(&self, key: &K, pressed: bool) -> LayerLookup<'_, A> {
-        use std::sync::atomic::Ordering;
-
-        if self.hypershift_keys.contains(key) {
-            self.held.store(pressed, Ordering::SeqCst);
-            return LayerLookup::Swallow;
-        }
-        if !pressed {
-            return LayerLookup::PassThrough;
-        }
-        if self.held.load(Ordering::SeqCst) {
-            if let Some(action) = self.hypershift.get(key) {
-                return LayerLookup::Action(action);
-            }
-        }
-        match self.standard.get(key) {
-            Some(action) => LayerLookup::Action(action),
-            None => LayerLookup::PassThrough,
-        }
-    }
 }
 
 /// Returns `true` when macOS Accessibility permission has been granted
@@ -199,11 +143,6 @@ pub fn accessibility_prompt() {
     {
         // No-op
     }
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub fn keycode_to_rdev_key(kc: KeyCode) -> Option<rdev::Key> {
-    parse_keycode(&kc.0)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -322,6 +261,11 @@ pub fn rdev_key_to_keycode(key: rdev::Key) -> Option<KeyCode> {
         Key::Kp8 => "Kp8",
         Key::Kp9 => "Kp9",
         Key::KpDelete => "KpDelete",
+
+        #[cfg(target_os = "macos")]
+        Key::Unknown(code) => {
+            return crate::features::key_tap::macos::key_name(code.try_into().ok()?)
+        }
 
         _ => return None,
     };
@@ -456,21 +400,6 @@ pub fn parse_keycode(name: &str) -> Option<rdev::Key> {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn simulate_key(key: rdev::Key) {
-    use rdev::{simulate, EventType};
-    use std::time::Duration;
-
-    if let Err(e) = simulate(&EventType::KeyPress(key)) {
-        log::error!("simulate KeyPress({key:?}): {e:?}");
-    }
-    // Small delay to ensure the OS processes events in order
-    thread::sleep(Duration::from_micros(20));
-    if let Err(e) = simulate(&EventType::KeyRelease(key)) {
-        log::error!("simulate KeyRelease({key:?}): {e:?}");
-    }
-}
-
 /// Command that launches `path`. Opened through `open` in macOS; otherwise executed directly
 pub fn launch_command(path: &str, macos: bool) -> std::process::Command {
     use std::process::Command;
@@ -485,149 +414,106 @@ pub fn launch_command(path: &str, macos: bool) -> std::process::Command {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn suppresses_source(action: &KeyAction) -> bool {
-    match action {
-        KeyAction::Disable
-        | KeyAction::Keystroke(_)
-        | KeyAction::Shortcut(_)
-        | KeyAction::LaunchApp(_)
-        | KeyAction::RunMacro(_) => true,
-    }
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn execute_action(action: &KeyAction) {
-    use std::process::Stdio;
-
-    match action {
-        KeyAction::Disable => {}
-        KeyAction::Keystroke(code) => match parse_keycode(&code.0) {
-            Some(key) => simulate_key(key),
-            None => log::warn!(
-                "KeyRemapper: unknown target keycode {:?}, dropping action",
-                code.0
-            ),
-        },
-        KeyAction::Shortcut(codes) => {
-            let keys: Vec<rdev::Key> = codes
-                .iter()
-                .filter_map(|c| {
-                    let k = parse_keycode(&c.0);
-                    if k.is_none() {
-                        log::warn!("KeyRemapper: unknown shortcut keycode {:?}, skipping", c.0);
-                    }
-                    k
-                })
-                .collect();
-
-            use rdev::{simulate, EventType};
-            use std::time::Duration;
-
-            for &k in &keys {
-                if let Err(e) = simulate(&EventType::KeyPress(k)) {
-                    log::error!("simulate KeyPress({k:?}): {e:?}");
-                }
-                thread::sleep(Duration::from_micros(20));
-            }
-            for &k in keys.iter().rev() {
-                if let Err(e) = simulate(&EventType::KeyRelease(k)) {
-                    log::error!("simulate KeyRelease({k:?}): {e:?}");
-                }
-                thread::sleep(Duration::from_micros(20));
-            }
-        }
-        KeyAction::LaunchApp(path) => {
-            log::info!("KeyRemapper: launching {:?}", path);
-            match launch_command(path, cfg!(target_os = "macos"))
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            {
-                Ok(_) => {}
-                Err(e) => log::error!("KeyRemapper: failed to launch {:?}: {}", path, e),
-            }
-        }
-        // RunMacro needs the macro list and is dispatched by `on_grab_event`
-        KeyAction::RunMacro(_) => {}
-    }
-}
-
-/// Mapping table consulted by the shared grab callback
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-struct RemapTable {
+#[derive(Default)]
+struct Active {
     generation: u64,
-    keys: LayeredMap<rdev::Key, KeyAction>,
     macros: Arc<Vec<crate::features::macros::Macro>>,
 }
 
-/// `rdev::grab` keeps its callback in a process-wide global and cannot be cancelled, so the grab
-/// thread is started at most once per process and remapper restarts only swap this table. Starting
-/// a second grab would replace the global callback under the running thread (macOS) or fail to
-/// re-grab the already-grabbed evdev devices (Linux)
+/// The key tap cannot be cancelled, so its thread is started at most once per process and remapper restarts only swap
+/// the bindings of the engine
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-static ACTIVE_TABLE: Mutex<Option<Arc<RemapTable>>> = Mutex::new(None);
+static ENGINE: LazyLock<Mutex<KeyEngine>> = LazyLock::new(Mutex::default);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-static GRAB_RUNNING: AtomicBool = AtomicBool::new(false);
+static ACTIVE: LazyLock<Mutex<Active>> = LazyLock::new(Mutex::default);
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+static TAP_RUNNING: AtomicBool = AtomicBool::new(false);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn lock_table() -> MutexGuard<'static, Option<Arc<RemapTable>>> {
+pub(crate) fn lock_engine() -> MutexGuard<'static, KeyEngine> {
     // Never panic inside the OS event callback because of a poisoned lock
-    ACTIVE_TABLE.lock().unwrap_or_else(|e| e.into_inner())
+    ENGINE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn on_grab_event(event: rdev::Event) -> Option<rdev::Event> {
-    // Keystrokes simulated by a playing macro pass through untouched so a macro cannot re-trigger
-    // mappings, or itself
-    if crate::features::macros::is_playing() {
-        return Some(event);
-    }
-    let (key, pressed) = match event.event_type {
-        rdev::EventType::KeyPress(key) => (key, true),
-        rdev::EventType::KeyRelease(key) => (key, false),
-        _ => return Some(event),
-    };
-    let Some(table) = lock_table().clone() else {
-        return Some(event);
-    };
-    let action = match table.keys.resolve(&key, pressed) {
-        LayerLookup::Swallow => return None,
-        LayerLookup::PassThrough => return Some(event),
-        LayerLookup::Action(action) => action,
-    };
+fn lock_active() -> MutexGuard<'static, Active> {
+    ACTIVE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
-    // Handle RunMacro inline; spawn a thread so the grab callback is never blocked
-    if let KeyAction::RunMacro(macro_id) = action {
-        let id = *macro_id;
-        let macros = Arc::clone(&table.macros);
-        thread::spawn(move || {
-            if let Some(m) = macros.iter().find(|m| m.id == id) {
+/// Returns at once: the caller is the OS event callback
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn run_action(action: KeyAction) {
+    use std::process::Stdio;
+
+    let macros = Arc::clone(&lock_active().macros);
+    thread::spawn(move || match action {
+        KeyAction::LaunchApp(path) => {
+            log::info!("KeyRemapper: launching {path:?}");
+            let status = launch_command(&path, cfg!(target_os = "macos"))
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            if let Err(e) = status {
+                log::error!("KeyRemapper: failed to launch {path:?}: {e}");
+            }
+        }
+        KeyAction::RunMacro(id) => match macros.iter().find(|m| m.id == id) {
+            Some(m) => {
                 if let Err(e) = crate::features::macros::MacroPlayer::play(m) {
                     log::error!("KeyRemapper: macro playback error: {e}");
                 }
-            } else {
-                log::warn!("KeyRemapper: macro {id} not found in profile");
             }
-        });
-        return None; // swallow the source key
-    }
-
-    execute_action(action);
-    if suppresses_source(action) {
-        None
-    } else {
-        Some(event)
-    }
+            None => log::warn!("KeyRemapper: macro {id} not found in profile"),
+        },
+        KeyAction::Keystroke(_) | KeyAction::Shortcut(_) | KeyAction::Disable => {}
+    });
 }
 
-/// Start the shared grab thread if it is not running yet
+/// The name the key tap gives to a key, which older profiles may spell differently
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn ensure_grab_thread() -> Result<(), RazerError> {
+fn known_key(key: &KeyCode) -> Option<KeyCode> {
+    let known = parse_keycode(&key.0).and_then(rdev_key_to_keycode);
+    if known.is_none() {
+        log::warn!("KeyRemapper: unknown key {:?}, ignored", key.0);
+    }
+    known
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn build_bindings(mappings: &[KeyMapping], hypershift_keys: &[KeyCode]) -> Bindings {
+    let mut bindings = Bindings {
+        hypershift_keys: hypershift_keys.iter().filter_map(known_key).collect(),
+        ..Bindings::default()
+    };
+    for mapping in mappings {
+        let Some(source) = known_key(&mapping.source) else {
+            continue;
+        };
+        let action = match &mapping.action {
+            KeyAction::Keystroke(key) => known_key(key).map(KeyAction::Keystroke),
+            KeyAction::Shortcut(keys) => Some(KeyAction::Shortcut(
+                keys.iter().filter_map(known_key).collect(),
+            )),
+            action => Some(action.clone()),
+        };
+        let layer = match mapping.layer {
+            Layer::Standard => &mut bindings.standard,
+            Layer::Hypershift => &mut bindings.hypershift,
+        };
+        if let Some(action) = action {
+            layer.insert(source, action);
+        }
+    }
+    bindings
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn ensure_tap_thread() -> Result<(), RazerError> {
     use std::time::Duration;
 
-    if GRAB_RUNNING.swap(true, Ordering::SeqCst) {
+    if TAP_RUNNING.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
 
@@ -635,25 +521,23 @@ fn ensure_grab_thread() -> Result<(), RazerError> {
     thread::Builder::new()
         .name("razer-kit-keyremap".to_string())
         .spawn(move || {
-            log::info!("KeyRemapper: grab thread started");
-            let result = rdev::grab(on_grab_event);
-            GRAB_RUNNING.store(false, Ordering::SeqCst);
+            log::info!("KeyRemapper: tap thread started");
+            let result = crate::features::key_tap::run();
+            TAP_RUNNING.store(false, Ordering::SeqCst);
             match result {
-                Ok(()) => log::info!("KeyRemapper: grab thread finished"),
-                Err(e) => {
-                    let msg = format!("{e:?}");
-                    log::error!("KeyRemapper: grab error: {msg}");
+                Ok(()) => log::info!("KeyRemapper: tap thread finished"),
+                Err(msg) => {
+                    log::error!("KeyRemapper: tap error: {msg}");
                     let _ = tx.try_send(msg);
                 }
             }
         })
         .map_err(|e| {
-            GRAB_RUNNING.store(false, Ordering::SeqCst);
+            TAP_RUNNING.store(false, Ordering::SeqCst);
             RazerError::RemapError(format!("thread spawn failed: {e}"))
         })?;
 
-    // Wait up to 200ms for the grab thread to report an early init failure.
-    // If grab() fails later the error is only logged.
+    // Wait up to 200ms for the thread to report an early failure. A later one is only logged
     if let Ok(msg) = rx.recv_timeout(Duration::from_millis(200)) {
         return Err(RazerError::RemapError(msg));
     }
@@ -672,58 +556,23 @@ impl KeyRemapper {
         macros: Vec<crate::features::macros::Macro>,
         hypershift_keys: Vec<KeyCode>,
     ) -> Result<Self, RazerError> {
-        let mut standard = std::collections::HashMap::new();
-        let mut hypershift = std::collections::HashMap::new();
-        for mapping in &mappings {
-            match parse_keycode(&mapping.source.0) {
-                Some(key) => {
-                    let layer = match mapping.layer {
-                        Layer::Standard => &mut standard,
-                        Layer::Hypershift => &mut hypershift,
-                    };
-                    layer.insert(key, mapping.action.clone());
-                }
-                None => {
-                    log::warn!(
-                        "KeyRemapper: unknown source keycode {:?}, mapping ignored",
-                        mapping.source.0
-                    );
-                }
-            }
-        }
-
         // TODO: the Fn key of some keyboards (Huntsman Mini included) may be handled by the
         // firmware and never reach the OS, so the hypershift layer would never activate
-        let mut hypershift_set = std::collections::HashSet::new();
-        for code in &hypershift_keys {
-            match parse_keycode(&code.0) {
-                Some(key) => {
-                    hypershift_set.insert(key);
-                }
-                None => log::warn!(
-                    "KeyRemapper: unknown hypershift keycode {:?}, ignored",
-                    code.0
-                ),
-            }
-        }
-
-        let keys = LayeredMap::new(standard, hypershift, hypershift_set);
-        let active_mapping_count = keys.len();
+        let bindings = build_bindings(&mappings, &hypershift_keys);
+        let count = bindings.standard.len() + bindings.hypershift.len();
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::SeqCst);
-        *lock_table() = Some(Arc::new(RemapTable {
-            generation,
-            keys,
-            macros: Arc::new(macros),
-        }));
+        {
+            let mut active = lock_active();
+            active.generation = generation;
+            active.macros = Arc::new(macros);
+            lock_engine().set_bindings(bindings);
+        }
         let remapper = Self { generation };
 
-        // On failure `remapper` is dropped, which removes its table again
-        ensure_grab_thread()?;
+        // On failure `remapper` is dropped, which removes its bindings again
+        ensure_tap_thread()?;
 
-        log::info!(
-            "KeyRemapper: started with {} active mappings",
-            active_mapping_count
-        );
+        log::info!("KeyRemapper: started with {count} active mappings");
         Ok(remapper)
     }
 
@@ -734,12 +583,9 @@ impl KeyRemapper {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 impl Drop for KeyRemapper {
     fn drop(&mut self) {
-        let mut table = lock_table();
-        if table
-            .as_ref()
-            .is_some_and(|t| t.generation == self.generation)
-        {
-            *table = None;
+        let active = lock_active();
+        if active.generation == self.generation {
+            lock_engine().set_bindings(Bindings::default());
             log::info!("KeyRemapper: mappings deactivated");
         }
     }
@@ -803,61 +649,6 @@ mod tests {
         );
     }
 
-    fn layered() -> LayeredMap<u8, &'static str> {
-        const FN: u8 = 0;
-        const A: u8 = 1;
-        const B: u8 = 2;
-        LayeredMap::new(
-            [(A, "std_a"), (B, "std_b")].into_iter().collect(),
-            [(A, "hyper_a")].into_iter().collect(),
-            [FN].into_iter().collect(),
-        )
-    }
-
-    #[test]
-    fn layers_standard_only_when_not_held() {
-        let map = layered();
-        assert_eq!(map.resolve(&1, true), LayerLookup::Action(&"std_a"));
-        assert_eq!(map.resolve(&9, true), LayerLookup::PassThrough);
-    }
-
-    #[test]
-    fn layers_hypershift_first_while_held() {
-        let map = layered();
-        assert_eq!(map.resolve(&0, true), LayerLookup::Swallow);
-        assert_eq!(map.resolve(&1, true), LayerLookup::Action(&"hyper_a"));
-    }
-
-    #[test]
-    fn layers_fall_back_to_standard_while_held() {
-        let map = layered();
-        map.resolve(&0, true);
-        assert_eq!(map.resolve(&2, true), LayerLookup::Action(&"std_b"));
-    }
-
-    #[test]
-    fn layers_release_clears_held_and_is_swallowed() {
-        let map = layered();
-        map.resolve(&0, true);
-        assert_eq!(map.resolve(&0, true), LayerLookup::Swallow, "auto-repeat");
-        assert_eq!(map.resolve(&0, false), LayerLookup::Swallow);
-        assert_eq!(map.resolve(&1, true), LayerLookup::Action(&"std_a"));
-    }
-
-    #[test]
-    fn layers_key_release_passes_through() {
-        let map = layered();
-        assert_eq!(map.resolve(&1, false), LayerLookup::PassThrough);
-    }
-
-    #[test]
-    fn layers_new_table_starts_released() {
-        let held = layered();
-        held.resolve(&0, true);
-        let fresh = layered();
-        assert_eq!(fresh.resolve(&1, true), LayerLookup::Action(&"std_a"));
-    }
-
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn function_key_converts_both_ways() {
@@ -912,18 +703,32 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn every_action_suppresses_the_source_key() {
-        let id = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
-        let actions = [
-            KeyAction::Disable,
-            KeyAction::Keystroke(KeyCode("F5".to_string())),
-            KeyAction::Shortcut(vec![KeyCode("KeyC".to_string())]),
-            KeyAction::LaunchApp("/usr/bin/true".to_string()),
-            KeyAction::RunMacro(id),
-        ];
-        for action in &actions {
-            assert!(suppresses_source(action), "{action:?} must swallow the key");
-        }
+    fn bindings_keep_known_keys_under_one_name() {
+        let map = |source: &str, target: &str, layer| KeyMapping {
+            source: KeyCode(source.to_string()),
+            action: KeyAction::Keystroke(KeyCode(target.to_string())),
+            layer,
+        };
+        let key = |name: &str| KeyCode(name.to_string());
+        let bindings = build_bindings(
+            &[
+                map("Enter", "Backspace", Layer::Standard),
+                map("NotAKey", "KeyA", Layer::Standard),
+                map("KeyA", "NotAKey", Layer::Standard),
+                map("ControlRight", "Delete", Layer::Hypershift),
+            ],
+            &[key("AltGr")],
+        );
+        assert_eq!(bindings.standard.len(), 1);
+        assert_eq!(
+            bindings.standard[&key("Return")],
+            KeyAction::Keystroke(key("BackSpace"))
+        );
+        assert_eq!(
+            bindings.hypershift[&key("ControlRight")],
+            KeyAction::Keystroke(key("Delete"))
+        );
+        assert!(bindings.hypershift_keys.contains(&key("AltGr")));
     }
 
     #[test]
