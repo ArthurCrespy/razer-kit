@@ -52,6 +52,7 @@ function storedDeviceProfile() {
 export function reloadDraft() {
   previewLighting.cancel();
   previewBrightness.cancel();
+  previewRemap.cancel();
   draft.load(storedDeviceProfile());
 }
 
@@ -85,8 +86,10 @@ const previewLighting = sendLatest((pid, lighting) => api.setLighting(pid, light
 
 const previewBrightness = sendLatest((pid, level) => api.setBrightness(pid, level, false), reportError);
 
+const previewRemap = sendLatest((pid, deviceProfile) => api.previewRemap(pid, deviceProfile), reportError);
+
 // Wait for the previews to end, so that none lands after what is sent next
-const stopPreviews = () => Promise.all([previewLighting.cancel(), previewBrightness.cancel()]);
+const stopPreviews = () => Promise.all([previewLighting, previewBrightness, previewRemap].map((p) => p.cancel()));
 
 export function editLighting(lighting) {
   draft.update(lightingPatch(draft.get(), lighting));
@@ -96,6 +99,12 @@ export function editLighting(lighting) {
 export function editBrightness(brightness) {
   draft.update({ brightness });
   if (isLive()) previewBrightness(currentPid(), brightness);
+}
+
+// `patch` holds any of `key_mappings`, `macros` and `hypershift_key`
+export function editRemap(patch) {
+  draft.update(patch);
+  if (isLive()) previewRemap(currentPid(), draft.get());
 }
 
 let reading = false;
@@ -126,6 +135,7 @@ export function discardDraft() {
   if (!live || !stored) return;
   previewLighting(currentPid(), stored.lighting);
   previewBrightness(currentPid(), stored.brightness);
+  previewRemap(currentPid(), stored);
 }
 
 // True when there is nothing to lose, or the user agreed to lose it

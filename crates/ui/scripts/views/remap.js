@@ -4,7 +4,7 @@ import {
   draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons,
 } from "../components/page-header.js";
 import { icon } from "../icons.js";
-import { currentPid, currentProfile, draft, isKeyboard } from "../session.js";
+import { currentPid, currentProfile, draft, editRemap, isKeyboard } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { captureKeys, keyLabel, toKeyCode } from "../utils/keys.js";
@@ -226,7 +226,7 @@ export function mountRemap(root) {
   }
 
   function store(action) {
-    draft.update({ key_mappings: setMapping(mappings(), target.layer, target.source, action) });
+    editRemap({ key_mappings: setMapping(mappings(), target.layer, target.source, action) });
   }
 
   onAction(root, {
@@ -267,7 +267,7 @@ export function mountRemap(root) {
   root.addEventListener("change", (event) => {
     const { input } = event.target.dataset;
     if (input === "hold-key") {
-      draft.update({ hypershift_key: event.target.value || null });
+      editRemap({ hypershift_key: event.target.value || null });
     } else if (input === "macro") {
       edit = { ...edit, value: event.target.value || null };
       renderEditor();

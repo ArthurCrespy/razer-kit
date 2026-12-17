@@ -2,7 +2,7 @@ import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
 import { draftButtonsHtml, editorActions, noProfileHtml, pageHeaderHtml, syncDraftButtons } from "../components/page-header.js";
 import { icon } from "../icons.js";
-import { currentProfile, draft } from "../session.js";
+import { currentProfile, draft, editRemap } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { newId } from "../utils/id.js";
@@ -29,7 +29,7 @@ export function mountMacros(root) {
   const mappingsOf = (id) => macroMappings(draft.get().key_mappings, id);
 
   const updateMacro = (patch) =>
-    draft.update({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
+    editRemap({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
 
   function listHtml() {
     return macros().map((m) => {
@@ -138,7 +138,7 @@ export function mountMacros(root) {
   function add(macro) {
     selectedId = macro.id;
     eventIndex = 0;
-    draft.update({ macros: [...macros(), macro] });
+    editRemap({ macros: [...macros(), macro] });
     root.querySelector('[data-input="name"]')?.select();
   }
 
@@ -183,7 +183,7 @@ export function mountMacros(root) {
     if (!ok) return;
     selectedId = macros().find((m) => m.id !== macro.id)?.id ?? null;
     eventIndex = 0;
-    draft.update({
+    editRemap({
       macros: macros().filter((m) => m.id !== macro.id),
       key_mappings: draft.get().key_mappings.filter((m) => !bound.includes(m)),
     });

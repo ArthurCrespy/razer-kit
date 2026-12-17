@@ -54,6 +54,22 @@ impl Profile {
     pub fn touch(&mut self) {
         self.updated_at = now_iso();
     }
+
+    pub fn set_remap(
+        &mut self,
+        pid: u16,
+        key_mappings: Vec<KeyMapping>,
+        macros: Vec<Macro>,
+        hypershift_key: Option<KeyCode>,
+    ) {
+        let device = self
+            .devices
+            .entry(pid)
+            .or_insert_with(|| DeviceProfile::default_for(pid));
+        device.key_mappings = key_mappings;
+        device.macros = macros;
+        device.hypershift_key = hypershift_key;
+    }
 }
 
 impl DeviceProfile {

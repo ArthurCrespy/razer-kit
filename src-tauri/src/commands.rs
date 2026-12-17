@@ -8,6 +8,8 @@ use uuid::Uuid;
 use razer_kit_core::database::{Connection, DeviceDatabase, DeviceType};
 use razer_kit_core::error::RazerError;
 use razer_kit_core::features::lighting::{led_zones, LightingEffect, LightingEngine};
+use razer_kit_core::features::macros::Macro;
+use razer_kit_core::features::mapping::{KeyCode, KeyMapping};
 use razer_kit_core::hid::packet_log::{Channel, HidLogEntry, HID_LOG};
 use razer_kit_core::hid::{DeviceManager, RazerDevice};
 use razer_kit_core::links::Link;
@@ -226,7 +228,7 @@ pub(crate) fn stop_remapper(state: &AppState) {
 
 /// All remappers share a single grab thread, so this only swaps the mapping table
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
+pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) -> Result<(), RazerError> {
     stop_remapper(state);
 
     let mut mappings = Vec::new();
@@ -240,18 +242,40 @@ pub(crate) fn restart_remapper(state: &AppState, profile: &Profile) {
 
     if mappings.is_empty() {
         log::info!("restart_remapper: no mappings in profile — remapper not started");
-        return;
+        return Ok(());
     }
 
-    match razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys) {
-        Ok(rem) => {
-            if let Ok(mut slot) = state.key_remapper.lock() {
-                *slot = Some(rem);
-            }
-            log::info!("restart_remapper: started for profile '{}'", profile.id);
-        }
-        Err(e) => log::warn!("restart_remapper: KeyRemapper::start failed: {e}"),
+    let remapper =
+        razer_kit_core::features::mapping::KeyRemapper::start(mappings, macros, hypershift_keys)
+            .inspect_err(|e| log::warn!("restart_remapper: KeyRemapper::start failed: {e}"))?;
+    if let Ok(mut slot) = state.key_remapper.lock() {
+        *slot = Some(remapper);
     }
+    log::info!("restart_remapper: started for profile '{}'", profile.id);
+    Ok(())
+}
+
+/// Run the unsaved mappings of a device in place of those of the active profile, which is left as it is
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command(async)]
+pub fn preview_remap(
+    state: State<'_, AppState>,
+    pid: u16,
+    key_mappings: Vec<KeyMapping>,
+    macros: Vec<Macro>,
+    hypershift_key: Option<KeyCode>,
+) -> Result<(), String> {
+    let active_id = state.settings.lock().unwrap().active_profile_id;
+    let mut profile = state
+        .profiles
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|p| Some(p.id) == active_id)
+        .cloned()
+        .ok_or("no active profile")?;
+    profile.set_remap(pid, key_mappings, macros, hypershift_key);
+    to_string_err(restart_remapper(&state, &profile))
 }
 
 /// Always returns `true` on Linux
@@ -536,7 +560,7 @@ pub fn auto_restore_profile(state: &AppState) {
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    restart_remapper(state, &profile);
+    let _ = restart_remapper(state, &profile);
 }
 
 /// Each lock is taken and released on its own; only `open_devices` is held during HID I/O
@@ -828,7 +852,7 @@ pub fn save_profile(
     {
         let is_active = state.settings.lock().unwrap().active_profile_id == Some(core_profile.id);
         if is_active {
-            restart_remapper(&state, &core_profile);
+            let _ = restart_remapper(&state, &core_profile);
         }
     }
     crate::tray::refresh(&app);
@@ -873,7 +897,7 @@ pub(crate) fn apply_profile_by_id(
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    restart_remapper(state, &profile);
+    let _ = restart_remapper(state, &profile);
 
     if let Err(e) = app.emit(
         "profile-applied",

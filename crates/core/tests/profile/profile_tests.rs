@@ -158,6 +158,22 @@ fn hypershift_key_and_layer_survive_roundtrip() {
 }
 
 #[test]
+fn previewed_mappings_only_replace_those_of_their_device() {
+    let mut profile = Profile::new("preview");
+    for pid in [1, 2] {
+        profile.devices.insert(pid, sample_device_profile(pid));
+    }
+    let other = profile.devices[&2].key_mappings.clone();
+    profile.set_remap(1, Vec::new(), Vec::new(), None);
+    assert!(profile.devices[&1].key_mappings.is_empty());
+    assert_eq!(profile.devices[&2].key_mappings, other);
+    assert_eq!(
+        profile.devices[&1].brightness,
+        sample_device_profile(1).brightness
+    );
+}
+
+#[test]
 fn painted_keys_survive_other_effects_and_the_disk() {
     let keys = vec![KeyColor {
         row: 1,

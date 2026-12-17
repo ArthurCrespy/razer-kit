@@ -26,6 +26,8 @@ export const api = {
   getBattery:(pid) => invoke("get_battery", { pid }),
   setLighting: (pid, lighting, persistent = true) => invoke("set_lighting", { pid, lighting, persistent }),
   setBrightness: (pid, level, persistent = true) => invoke("set_brightness", { pid, level, persistent }),
+  previewRemap: (pid, { key_mappings: keyMappings, macros, hypershift_key: hypershiftKey = null }) =>
+    invoke("preview_remap", { pid, keyMappings, macros, hypershiftKey }),
   readBrightnessChange: (pid) => invoke("read_brightness_change", { pid }),
 
   getProfiles: () => invoke("get_profiles"),
