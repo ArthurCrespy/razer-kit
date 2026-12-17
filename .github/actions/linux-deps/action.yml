@@ -12,7 +12,7 @@ runs:
 
     # Only the .deb files: apt also keeps there a lock and a folder that only root can read
     - name: Cache the packages
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/apt-archives/*.deb
         key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ steps.cache-key.outputs.value }}-${{ hashFiles('.github/actions/linux-deps/action.yml') }}
