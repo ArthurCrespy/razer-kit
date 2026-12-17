@@ -1,7 +1,9 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
-import { batteryText, connectionHtml, groupHtml, segmentedRowHtml } from "../components/rows.js";
+import {
+  batteryText, connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml,
+} from "../components/rows.js";
 import { wordmarkHtml } from "../components/wordmark.js";
 import { deviceName } from "../session.js";
 import { state } from "../state.js";
@@ -35,9 +37,6 @@ export function mountSettings(root) {
     </div>
   `;
 
-  const statusHtml = (ok, yes, no) =>
-    `<span class="rk-status ${ok ? "rk-status-success" : "rk-status-warning"}"><span class="rk-dot ${ok ? "" : "rk-dot-warning"}" aria-hidden="true"></span>${ok ? yes : no}</span>`;
-
   function knownDevicesHtml() {
     const devices = state.get("knownDeviceStates");
     if (!devices.length) return "";
@@ -63,17 +62,7 @@ export function mountSettings(root) {
 
   function permissionsHtml() {
     const info = state.get("appInfo");
-    if (info?.os === "macos") {
-      return groupHtml("Permissions", `
-        <div class="rk-rows app-rows">
-          <div class="rk-row">
-            <span class="rk-row-label app-inline">Accessibility <span class="rk-tag">macOS</span></span>
-            ${statusHtml(state.get("accessibilityGranted"), "Granted", "Not granted")}
-            <button type="button" class="rk-btn rk-btn-sm" data-action="accessibility" data-focus="accessibility">Open System Settings</button>
-          </div>
-        </div>
-      `);
-    }
+    if (info?.os === "macos") return macosPermissionHtml();
     if (info?.os === "linux") {
       return groupHtml("Permissions", `
         <div class="rk-rows app-rows">
@@ -229,7 +218,7 @@ export function mountSettings(root) {
       }
     }),
     theme: guard((el) => update({ theme: el.dataset.value })),
-    accessibility: guard(() => api.openAccessibilitySettings()),
+    "open-accessibility": guard(() => api.openAccessibilitySettings()),
     "copy-udev": (el) => copyFrom(el, state.get("appInfo").udev_command, "Copied"),
     "log-channel": (el) => {
       logChannel = el.dataset.value;

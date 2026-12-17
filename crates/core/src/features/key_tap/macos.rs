@@ -139,7 +139,9 @@ fn run_tap(
         events,
         callback,
     )
-    .map_err(|()| "macOS refused the event tap, Accessibility access is missing".to_string())?;
+    .map_err(|()| {
+        "macOS refused the event tap, System & App Protection Override is missing".to_string()
+    })?;
     let source = tap
         .mach_port()
         .create_runloop_source(0)
