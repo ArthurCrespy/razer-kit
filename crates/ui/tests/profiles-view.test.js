@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { state } from "../scripts/state.js";
 import { mountProfiles } from "../scripts/views/profiles.js";
+import { mountSettings } from "../scripts/views/settings.js";
 
 const device = { pid: 1, lighting: { type: "wave" }, brightness: 255, key_mappings: [{}], macros: [] };
 
@@ -26,6 +27,14 @@ test("a profile labels its effect and counts", () => {
     .find((html) => html.includes('data-action="select"'));
   assert.match(card({ 1: device }), /Effect <b>Wave<\/b>[^]*Mappings <b>1<\/b>[^]*Macros <b>0<\/b>/);
   assert.match(card({}), /Effect none[^]*Mappings <b>0<\/b>/);
+});
+
+test("the file of a profile is revealed under the same name as the config folder", () => {
+  const label = (html) => html.match(/data-action="reveal"[^>]*>([^<]+)</)[1];
+  const root = { innerHTML: "", contains: () => false, addEventListener() {}, querySelector: () => null };
+  const profiles = open([{ id: "a", name: "A", devices: {} }]).innerHTML;
+  mountSettings(root).destroy();
+  assert.equal(label(profiles), label(root.innerHTML));
 });
 
 test("the header exports every profile, when there is one", async () => {

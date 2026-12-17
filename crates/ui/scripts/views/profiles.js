@@ -88,7 +88,7 @@ export function mountProfiles(root) {
           <span class="app-path">${esc(profile.id)}.json</span>
           <span class="app-grow"></span>
           ${badgeHtml("neutral", `Modified ${relativeTime(profile.updated_at)}`)}
-          <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal</button>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal in files</button>
         </div>
       </section>
     `;
