@@ -101,6 +101,7 @@ pub fn run() {
             commands::set_launch_at_login,
             commands::get_device_state,
             commands::get_all_device_states,
+            commands::delete_device_state,
             commands::set_keyboard_layout,
             commands::get_battery,
             commands::play_macro,

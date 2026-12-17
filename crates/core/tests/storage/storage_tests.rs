@@ -285,6 +285,22 @@ fn device_store_set_connected_noop_for_unknown_pid() {
 }
 
 #[test]
+fn device_store_remove_forgets_one_device() {
+    let _home = TempHome::new("devices-remove");
+    let mut store = DeviceStore::default();
+    store.upsert(full_device_state());
+    store.upsert(minimal_device_state());
+
+    assert!(store.remove(0x0257));
+    assert!(!store.remove(0x0257));
+    store.save().unwrap();
+
+    let loaded = DeviceStore::load().unwrap();
+    assert!(loaded.get(0x0257).is_none());
+    assert!(loaded.get(0x00C0).is_some());
+}
+
+#[test]
 fn device_store_keyboard_layout_is_per_device() {
     let _home = TempHome::new("devices-layout");
     let mut store = DeviceStore::default();

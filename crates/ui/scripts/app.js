@@ -2,6 +2,8 @@ import { api, reportError } from "./api.js";
 import { loadLayouts, selectLayout } from "./components/deck.js";
 import { confirmDialog, openDialog } from "./components/dialog.js";
 import { openProfileMenu, profilePickerHtml } from "./components/profile-picker.js";
+import { MACOS_PERMISSION } from "./components/rows.js";
+import { wordmarkHtml } from "./components/wordmark.js";
 import { icon } from "./icons.js";
 import {
   activeProfile, connectedDevice, currentPid, deviceName, findProfile, followActiveProfile, followBrightnessKeys, isKeyboard,
@@ -51,12 +53,9 @@ function devicesHtml() {
 }
 
 function renderSidebar() {
-  const version = state.get("appInfo")?.version;
   setHtml(document.getElementById("sidebar"), `
     <div class="rk-sidebar-head">
-      <span class="rk-wordmark">razer<b>·</b>kit</span>
-      <span class="rk-version">${version ? `v${esc(version)}` : ""}</span>
-    </div>
+      ${wordmarkHtml}    </div>
     <div class="app-devices">
       <span class="rk-overline">Profile</span>
       ${profilePickerHtml()}
@@ -68,7 +67,7 @@ function renderSidebar() {
     <div class="rk-nav">${["lighting", "remap", "macros", "profiles"].map(navItemHtml).join("")}</div>
     <div class="rk-sidebar-foot">
       ${navItemHtml("settings")}
-      <span class="rk-sticker">Offline. No account. Ever.</span>
+      <button type="button" class="rk-sticker" data-action="navigate" data-value="settings" data-focus="sticker">Open-Source. Offline. Forever.</button>
     </div>
   `);
 }
@@ -171,8 +170,8 @@ async function promptEnroll(pid) {
 async function promptAccessibility() {
   if (state.get("accessibilityGranted") || state.get("appInfo")?.os !== "macos") return;
   const open = await confirmDialog({
-    title: "Allow Accessibility access",
-    message: "razer-kit needs it to remap keys and play macros. Enable razer-kit in System Settings, Privacy & Security, Accessibility.",
+    title: `Allow ${MACOS_PERMISSION}`,
+    message: `razer-kit needs it to remap keys and play macros. Enable razer-kit in System Settings, Privacy & Security, ${MACOS_PERMISSION}.`,
     dismissLabel: "Later",
     confirmLabel: "Open System Settings",
   });

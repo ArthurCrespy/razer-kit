@@ -1013,7 +1013,6 @@ pub struct AppInfoDto {
     pub version: String,
     pub license: String,
     pub os: String,
-    pub config_dir: String,
     pub udev_installed: Option<bool>,
     pub udev_command: Option<String>,
 }
@@ -1032,7 +1031,6 @@ pub fn get_app_info() -> AppInfoDto {
         version: env!("CARGO_PKG_VERSION").to_string(),
         license: "GPL-3.0".to_string(),
         os: os.to_string(),
-        config_dir: "~/.config/razer-kit".to_string(),
         udev_installed: on_linux.then(udev_rules_installed),
         udev_command: on_linux.then(udev_install_command),
     }
@@ -1228,6 +1226,20 @@ pub fn get_all_device_states(state: State<'_, AppState>) -> Vec<DeviceStateDto> 
         .collect()
 }
 
+/// Refused for a connected device, which would be stored again by its next change without its keyboard layout
+#[tauri::command(async)]
+pub fn delete_device_state(state: State<'_, AppState>, pid: u16) -> Result<(), String> {
+    let devices = state.device_manager.scan().map_err(|e| e.to_string())?;
+    if devices.iter().any(|d| d.product_id == pid) {
+        return Err("Unplug the device before deleting it".to_string());
+    }
+    let mut store = state.device_states.lock().map_err(|e| e.to_string())?;
+    if !store.remove(pid) {
+        return Err(format!("Unknown device 0x{pid:04X}"));
+    }
+    store.save().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn set_keyboard_layout(
     app: AppHandle,
@@ -1248,7 +1260,11 @@ pub fn set_keyboard_layout(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn start_macro_recording(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    reduced_motion: bool,
+) -> Result<(), String> {
     let started = {
         let mut slot = state.macro_recorder.lock().map_err(|e| e.to_string())?;
         // A session left running (e.g. the editor was closed mid-recording) is discarded instead of blocking every
@@ -1257,6 +1273,9 @@ pub fn start_macro_recording(app: AppHandle, state: State<'_, AppState>) -> Resu
         razer_kit_core::features::macros::MacroRecorder::start().map(|rec| *slot = Some(rec))
     };
     crate::tray::refresh(&app);
+    if started.is_ok() && !reduced_motion {
+        crate::tray::blink_while_recording(&app);
+    }
     started.map_err(|e| e.to_string())
 }
 

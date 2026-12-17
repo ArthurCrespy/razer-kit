@@ -1,8 +1,9 @@
 import { api, reportError } from "../api.js";
 import { confirmDialog } from "../components/dialog.js";
 import { pageHeaderHtml } from "../components/page-header.js";
-import { batteryText, connectionHtml, groupHtml, segmentedRowHtml } from "../components/rows.js";
-import { deviceName } from "../session.js";
+import { connectionHtml, groupHtml, macosPermissionHtml, segmentedRowHtml, statusHtml } from "../components/rows.js";
+import { wordmarkHtml } from "../components/wordmark.js";
+import { connectedDevice, deviceName } from "../session.js";
 import { state } from "../state.js";
 import { copyFrom } from "../utils/clipboard.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
@@ -20,7 +21,6 @@ function logLine({ at, direction, pid, hex }) {
 
 export function mountSettings(root) {
   let launchAtLogin = false;
-  let batteries = {};
   let log = [];
   let logChannel = "commands";
   let logTimer = null;
@@ -34,45 +34,24 @@ export function mountSettings(root) {
     </div>
   `;
 
-  const statusHtml = (ok, yes, no) =>
-    `<span class="rk-status ${ok ? "rk-status-success" : "rk-status-warning"}"><span class="rk-dot ${ok ? "" : "rk-dot-warning"}" aria-hidden="true"></span>${ok ? yes : no}</span>`;
-
   function knownDevicesHtml() {
     const devices = state.get("knownDeviceStates");
     if (!devices.length) return "";
     return groupHtml("Known devices", `
       <div class="rk-rows app-rows">
-        ${devices.map((d) => {
-          const battery = batteries[d.pid];
-          const facts = [
-            d.firmware && `Firmware ${d.firmware}`,
-            d.serial,
-            battery && `Battery ${batteryText(battery)}`,
-          ].filter(Boolean);
-          return `
-            <div class="rk-row">
-              <span class="rk-row-label">${esc(deviceName(d.pid))}</span>
-              <span class="app-path">${esc(facts.join(", "))}</span>
-              ${connectionHtml(d.pid, d.last_seen)}
-            </div>`;
-        }).join("")}
+        ${devices.map((d) => `
+          <div class="rk-row">
+            <span class="rk-row-label app-inline">${esc(deviceName(d.pid))} <span class="app-path">${esc([d.serial, d.firmware && `v${d.firmware}`].filter(Boolean).join(" "))}</span></span>
+            ${connectionHtml(d.pid, d.last_seen)}
+            <button type="button" class="rk-btn rk-btn-sm rk-btn-danger-outline" data-action="remove-device" data-value="${d.pid}" data-focus="remove-device-${d.pid}" aria-label="Remove ${esc(deviceName(d.pid))}"${connectedDevice(d.pid) ? " disabled" : ""}>Remove</button>
+          </div>`).join("")}
       </div>
     `);
   }
 
   function permissionsHtml() {
     const info = state.get("appInfo");
-    if (info?.os === "macos") {
-      return groupHtml("Permissions", `
-        <div class="rk-rows app-rows">
-          <div class="rk-row">
-            <span class="rk-row-label app-inline">Accessibility <span class="rk-tag">macOS</span></span>
-            ${statusHtml(state.get("accessibilityGranted"), "Granted", "Not granted")}
-            <button type="button" class="rk-btn rk-btn-sm" data-action="accessibility" data-focus="accessibility">Open System Settings</button>
-          </div>
-        </div>
-      `);
-    }
+    if (info?.os === "macos") return groupHtml("Permissions", macosPermissionHtml());
     if (info?.os === "linux") {
       return groupHtml("Permissions", `
         <div class="rk-rows app-rows">
@@ -131,7 +110,6 @@ export function mountSettings(root) {
           <div class="rk-rows app-rows">
             <div class="rk-row">
               <span class="rk-row-label">Config folder</span>
-              <span class="app-path app-value">${esc(info?.config_dir ?? "")}</span>
               <button type="button" class="rk-btn rk-btn-sm" data-action="reveal" data-focus="reveal">Reveal in files</button>
             </div>
             <div class="rk-row">
@@ -152,8 +130,8 @@ export function mountSettings(root) {
         `)}
         <section class="rk-rows app-rows">
           <div class="rk-row app-about">
-            <span class="rk-wordmark">razer<b>·</b>kit</span>
-            <span class="app-path">v${esc(info?.version ?? "")}, ${esc(info?.license ?? "")}</span>
+            ${wordmarkHtml}
+            <span class="app-path">v${esc(info?.version ?? "")} - ${esc(info?.license ?? "")}</span>
             <span class="app-grow"></span>
             ${[["source", "Source code"], ["add_device", "Add a device"], ["report_bug", "Report a bug"]].map(([id, label]) => `<button type="button" class="app-link" data-action="link" data-value="${id}" data-focus="link-${id}">${label}</button>`).join("")}
           </div>
@@ -206,10 +184,6 @@ export function mountSettings(root) {
 
   async function loadExtras() {
     launchAtLogin = await api.getLaunchAtLogin().catch(() => false);
-    // Only wireless devices answer
-    const results = await Promise.all(state.get("connectedDevices").map(({ product_id: pid }) =>
-      api.getBattery(pid).then((battery) => [pid, battery], () => null)));
-    batteries = Object.fromEntries(results.filter(Boolean));
     render();
   }
 
@@ -227,8 +201,20 @@ export function mountSettings(root) {
         await update({ [id]: on });
       }
     }),
+    "remove-device": guard(async (el) => {
+      const pid = Number(el.dataset.value);
+      const ok = await confirmDialog({
+        title: "Remove device",
+        message: `Forget ${deviceName(pid)}? Your profiles keep its lighting and mappings.`,
+        confirmLabel: "Remove device",
+        danger: true,
+      });
+      if (!ok) return;
+      await api.deleteDeviceState(pid);
+      state.set("knownDeviceStates", state.get("knownDeviceStates").filter((d) => d.pid !== pid));
+    }),
     theme: guard((el) => update({ theme: el.dataset.value })),
-    accessibility: guard(() => api.openAccessibilitySettings()),
+    "open-accessibility": guard(() => api.openAccessibilitySettings()),
     "copy-udev": (el) => copyFrom(el, state.get("appInfo").udev_command, "Copied"),
     "log-channel": (el) => {
       logChannel = el.dataset.value;

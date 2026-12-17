@@ -5,14 +5,14 @@ import { draft } from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { mountMacros } from "../scripts/views/macros.js";
 
-function open(macros, key_mappings = []) {
+function open(macros, key_mappings = [], hypershift_key = null) {
   const root = { innerHTML: "", contains: () => false, addEventListener() {}, querySelector: () => null };
   globalThis.document = { activeElement: null };
   globalThis.window = { scrollX: 0, scrollY: 0 };
   state.set("selectedPid", 1);
   state.set("profiles", [{ id: "a", name: "A", devices: {} }]);
   state.set("activeProfileId", "a");
-  draft.load({ pid: 1, key_mappings, macros, hypershift_key: null });
+  draft.load({ pid: 1, key_mappings, macros, hypershift_key });
   mountMacros(root).destroy();
   return root.innerHTML;
 }
@@ -40,11 +40,27 @@ test("a macro names its key, unless it has several", () => {
     [{ id: "m", name: "Copy", events: [] }],
     sources.map((source) => ({ source, layer: "standard", action: { run_macro: "m" } })),
   );
-  assert.match(openOn(), /Not assigned/);
-  assert.match(openOn("KeyA"), /A on Standard/);
+  assert.match(openOn(), /Key none[^]*Not assigned/);
+  assert.match(openOn("KeyA"), /Key <b>A<\/b>[^]*on Standard/);
   const several = openOn("KeyA", "KeyB");
-  assert.match(several, /Multiple keys[^]*Assigned to multiple keys/);
+  assert.match(several, /Key <b>2 keys<\/b>[^]*Assigned to multiple keys/);
   assert.doesNotMatch(several, /on Standard/);
+});
+
+test("a macro on Hypershift names the key to hold", () => {
+  const openWith = (hold) =>
+    open([{ id: "m", name: "Copy", events: [] }], [{ source: "KeyA", layer: "hypershift", action: { run_macro: "m" } }], hold);
+  assert.match(openWith("ControlRight"), /Key <b>Right Ctrl \+ A<\/b>/);
+  assert.match(openWith(null), /Key <b>Hypershift \+ A<\/b>/);
+});
+
+test("a macro card shows its first keys and counts the others", () => {
+  const card = (count) => open([{ id: "m", name: "Type", events: Array(count).fill({ type: "key_down", key: "KeyA" }) }])
+    .split('aria-label="Macro details"')[0];
+  assert.equal(card(5).match(/rk-keychip/g).length, 5);
+  assert.doesNotMatch(card(5), /app-macro-more/);
+  assert.equal(card(8).match(/rk-keychip/g).length, 5);
+  assert.match(card(8), />\+3</);
 });
 
 test("the selected event shows its key", () => {
@@ -143,10 +159,19 @@ test("Test shows a text area and focuses it before the macro plays", () => {
   view.destroy();
 });
 
-test("the fixed delay is hidden while recording", async () => {
+test("recording follows the reduced motion setting and hides the fixed delay", async () => {
   open([{ id: "m", name: "Type", events: [{ type: "key_down", key: "KeyA" }] }]);
+  const started = [];
   Object.assign(window, {
-    __TAURI__: { core: { invoke: async () => ({ events: [] }) } },
+    __TAURI__: {
+      core: {
+        invoke: async (command, args) => {
+          if (command === "start_macro_recording") started.push(args);
+          return { events: [] };
+        },
+      },
+    },
+    matchMedia: (query) => ({ matches: query === "(prefers-reduced-motion: reduce)" }),
     addEventListener() {},
     removeEventListener() {},
   });
@@ -166,6 +191,7 @@ test("the fixed delay is hidden while recording", async () => {
   const view = mountMacros(root);
   assert.match(root.innerHTML, /data-action="normalize"/);
   await press();
+  assert.deepEqual(started, [{ reducedMotion: true }]);
   assert.match(root.innerHTML, /Press any keys/);
   assert.doesNotMatch(root.innerHTML, /fixed-ms|data-action="normalize"/);
   await press();

@@ -8,7 +8,7 @@ export function openPopover(anchor, content, { className = "", width = null, onC
     return () => {};
   }
   const panel = document.createElement("div");
-  panel.className = `rk-popover app-popover ${className}`;
+  panel.className = `app-popover ${className}`;
   if (width) panel.style.width = `${width}px`;
   panel.append(content);
   document.body.appendChild(panel);
