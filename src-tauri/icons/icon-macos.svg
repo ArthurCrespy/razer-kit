@@ -1,0 +1,15 @@
+<!--
+  Source of icon.icns. macOS crops or frames in grey an icon that does not fill its standard shape, 824px out of 1024,
+  so the outline fills it and the shadow of app-icon.png is left out
+
+  Render it with rsvg-convert at 64, 128, 256, 512 and 1024px, then pack the iconset with iconutil
+  No 16 and 32px in the iconset: macOS puts them in a grey frame, and scales a larger one down when they are missing
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <clipPath id="legend"><rect x="180" y="180" width="632" height="632"/></clipPath>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#1b1b1d"/>
+  <rect x="176" y="176" width="672" height="672" rx="109" fill="#fbfbfa"/>
+  <g transform="translate(512 512) scale(.918) translate(-496 -496)">
+    <image clip-path="url(#legend)" width="1024" height="1024" href="app-icon.png"/>
+  </g>
+</svg>
