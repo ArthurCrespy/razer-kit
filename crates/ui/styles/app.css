@@ -82,6 +82,7 @@ b { font-weight: 600; }
 .cp-hue::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border: 2px solid #fff; border-radius: var(--radius-full); background: transparent; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
 
 /* Remap */
+.app-key-hold { --led: var(--led-mint); }
 .app-hold-picker { width: 150px; }
 .app-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
 .rk-tile:disabled { opacity: 0.45; cursor: not-allowed; }

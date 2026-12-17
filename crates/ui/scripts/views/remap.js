@@ -49,7 +49,7 @@ export function mountRemap(root) {
     const source = toKeyCode(key.id);
     const name = keyName(key);
     if (unreachableKeys(currentPid()).includes(source)) return { className: "rk-key-dim", disabled: true, aria: `${name}, cannot be remapped` };
-    if (source === holdKey()) return { className: "rk-key-dim", disabled: true, aria: `${name}, Hypershift key` };
+    if (source === holdKey()) return { className: "app-key-hold", disabled: true, aria: `${name}, Hypershift key` };
     const mapped = findMapping(mappings(), target.layer, source) != null;
     return {
       className: mapped ? "rk-key-mapped" : "",
