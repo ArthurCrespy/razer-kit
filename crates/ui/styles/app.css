@@ -84,10 +84,9 @@ b { font-weight: 600; }
 .app-hold-picker { width: 150px; }
 .rk-tile:disabled { opacity: 0.45; cursor: not-allowed; }
 .app-editor-head { height: 18px; flex-wrap: nowrap; }
-.app-action-row { display: flex; align-items: center; gap: var(--space-10); min-height: var(--size-control-lg); color: var(--ink-secondary); }
-.app-action-row > span { flex: 0 0 56px; }
-.app-action-row > .rk-btn:last-child { flex: none; width: 84px; }
-.app-action-field { flex: 1; min-width: 0; padding: 0 var(--space-12); display: flex; align-items: center; gap: var(--space-6); border-color: var(--border-control); }
+.app-action-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: var(--space-8) var(--space-10); color: var(--ink-secondary); }
+.app-action-row > span { grid-column: 1 / -1; }
+.app-action-field { min-width: 0; padding: 0 var(--space-12); display: flex; align-items: center; gap: var(--space-6); border-color: var(--border-control); }
 .app-action-field::placeholder, .app-placeholder { color: var(--ink-muted); opacity: 1; }
 .app-chip-plain { box-shadow: inset 0 -3px 0 var(--led-off); }
 .app-mappings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4) var(--space-16); }
