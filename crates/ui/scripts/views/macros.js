@@ -9,7 +9,9 @@ import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
 import { newId } from "../utils/id.js";
 import { keyLabel } from "../utils/keys.js";
-import { DEFAULT_DELAY_MS, eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../utils/macros.js";
+import {
+  DEFAULT_DELAY_MS, eventText, insertEvent, macroMappings, moveEvent, normalizeEvents, removeEvent,
+} from "../utils/macros.js";
 import { openMapping } from "./remap.js";
 
 // While recording, keys belong to the macro: they must not press the buttons
@@ -27,10 +29,13 @@ export function mountMacros(root) {
   let eventIndex = 0;
   let recording = false;
   let typing = false;
+  let fixedMs = DEFAULT_DELAY_MS;
 
   const macros = () => draft.get().macros;
   const current = () => macros().find((m) => m.id === selectedId) ?? null;
   const mappingsOf = (id) => macroMappings(draft.get().key_mappings, id);
+
+  const isNormalized = (events) => JSON.stringify(normalizeEvents(events, fixedMs)) === JSON.stringify(events);
 
   const updateMacro = (patch) =>
     editRemap({ macros: macros().map((m) => (m.id === selectedId ? { ...m, ...patch } : m)) });
@@ -66,7 +71,12 @@ export function mountMacros(root) {
     if (!events.length && !recording) return "";
     return `
       <div class="app-control">
-        <h3 class="rk-overline app-overline">Sequence</h3>
+        <div class="app-inline app-sequence-head">
+          <h3 class="rk-overline app-overline">Sequence</h3>
+          <span class="app-grow"></span>
+          <label class="app-inline">Fixed delay <input class="rk-input app-ms" type="number" min="0" max="60000" step="10" value="${fixedMs}" data-input="fixed-ms" data-focus="fixed-ms"${recording ? " disabled" : ""}> ms</label>
+          <button type="button" class="rk-btn rk-btn-sm" data-action="normalize" data-focus="normalize"${recording || isNormalized(events) ? " disabled" : ""}>Normalize</button>
+        </div>
         <div class="app-sequence" role="group" aria-label="Events">
           ${events.map(eventHtml).join("")}
           ${recording ? '<span class="rk-event rk-event-delay" role="status">Press any keys</span>' : ""}
@@ -241,6 +251,12 @@ export function mountMacros(root) {
       eventIndex = at;
       updateMacro({ events: insertEvent(events, at, { type: "delay", ms: DEFAULT_DELAY_MS }) });
     },
+    normalize: () => {
+      const { events } = current();
+      const next = normalizeEvents(events, fixedMs);
+      eventIndex = Math.max(0, next.indexOf(events[eventIndex]));
+      updateMacro({ events: next });
+    },
     test: () => api.playMacro(current()).catch(reportError),
     duplicate: () => add({ ...current(), id: newId(), name: `${current().name} copy` }),
     delete: remove,
@@ -263,8 +279,16 @@ export function mountMacros(root) {
 
   const readMs = (input) => Math.max(0, Math.round(Number(input.value)) || 0);
 
+  const syncNormalize = () => {
+    root.querySelector('[data-action="normalize"]').disabled = isNormalized(current().events);
+  };
+
   // Applied without a render, which would drop the click that ends the typing
   root.addEventListener("input", ({ target }) => {
+    if (target.dataset.input === "fixed-ms") {
+      fixedMs = readMs(target);
+      syncNormalize();
+    }
     if (target.dataset.input !== "ms") return;
     const event = { type: "delay", ms: readMs(target) };
     typing = true;
@@ -274,11 +298,12 @@ export function mountMacros(root) {
     const button = root.querySelector(`[data-focus="event-${eventIndex}"]`);
     button.textContent = label;
     button.setAttribute("aria-label", aria);
+    syncNormalize();
     syncDraftButtons(root);
   });
 
   root.addEventListener("change", ({ target }) => {
-    if (target.dataset.input === "ms") target.value = readMs(target);
+    if (["ms", "fixed-ms"].includes(target.dataset.input)) target.value = readMs(target);
   });
 
   const unsubscribe = draft.subscribe(() => {

@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { layoutRows, rowHtml } from "../scripts/components/deck.js";
 import { keyLabel, toKeyCode } from "../scripts/utils/keys.js";
-import { eventText, insertEvent, macroMappings, moveEvent, removeEvent } from "../scripts/utils/macros.js";
+import { eventText, insertEvent, macroMappings, moveEvent, normalizeEvents, removeEvent } from "../scripts/utils/macros.js";
 import {
   actionKind, actionSummary, buildAction, findMapping, holdKeyPatch, layerMappings, readAction, setMapping,
 } from "../scripts/utils/mappings.js";
@@ -121,6 +121,21 @@ test("macro events can be inserted, moved and removed", () => {
   assert.deepEqual(removeEvent(withDelay, 1), events);
   assert.equal(eventText(delay).label, "50 ms");
   assert.equal(eventText(events[0]).aria, "A key down");
+});
+
+test("normalizing only pauses between a release and the next press", () => {
+  const down = (key) => ({ type: "key_down", key });
+  const up = (key) => ({ type: "key_up", key });
+  const delay = (ms) => ({ type: "delay", ms });
+  const recorded = [
+    down("ControlLeft"), delay(80), down("KeyC"), delay(35), up("KeyC"), delay(12), up("ControlLeft"),
+    delay(400), down("KeyV"), delay(7), delay(50), up("KeyV"), delay(90),
+  ];
+  const keys = [down("ControlLeft"), down("KeyC"), up("KeyC"), up("ControlLeft")];
+  const normalized = [...keys, delay(20), down("KeyV"), up("KeyV")];
+  assert.deepEqual(normalizeEvents(recorded, 20), normalized);
+  assert.deepEqual(normalizeEvents(normalized, 20), normalized);
+  assert.deepEqual(normalizeEvents(recorded, 0), [...keys, down("KeyV"), up("KeyV")]);
 });
 
 test("a macro knows the keys it is assigned to", () => {

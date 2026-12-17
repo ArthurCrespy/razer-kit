@@ -25,4 +25,13 @@ export function moveEvent(events, index, step) {
   return moved;
 }
 
+// Replace the recorded pauses: none while a key is pressed then released, `ms` between a release and the next press
+export function normalizeEvents(events, ms) {
+  const keys = events.filter((e) => e.type !== "delay");
+  return keys.flatMap((event, i) => {
+    const pause = ms > 0 && event.type === "key_down" && keys[i - 1]?.type === "key_up";
+    return pause ? [{ type: "delay", ms }, event] : [event];
+  });
+}
+
 export const macroMappings = (mappings, id) => mappings.filter((m) => m.action?.run_macro === id);

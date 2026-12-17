@@ -61,3 +61,13 @@ test("typing a delay applies it without a render, which would lose the next clic
   assert.equal(renders, 1);
   view.destroy();
 });
+
+test("Normalize is only offered when it would change the sequence", () => {
+  const macro = (ms) => [{
+    id: "m",
+    name: "Type",
+    events: [{ type: "key_down", key: "KeyA" }, { type: "delay", ms }, { type: "key_up", key: "KeyA" }].filter((e) => e.ms !== 0),
+  }];
+  assert.ok(!isDisabled(open(macro(30)), "normalize"));
+  assert.ok(isDisabled(open(macro(0)), "normalize"));
+});
