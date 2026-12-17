@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { icon } from "../scripts/icons.js";
 import { state } from "../scripts/state.js";
 import { mountProfiles } from "../scripts/views/profiles.js";
 import { mountSettings } from "../scripts/views/settings.js";
@@ -27,6 +28,15 @@ test("a profile labels its effect and counts", () => {
     .find((html) => html.includes('data-action="select"'));
   assert.match(card({ 1: device }), /Effect <b>Wave<\/b>[^]*Mappings <b>1<\/b>[^]*Macros <b>0<\/b>/);
   assert.match(card({}), /Effect none[^]*Mappings <b>0<\/b>/);
+});
+
+test("a device of a profile has the icon of its type", () => {
+  state.set("knownDeviceStates", [{ pid: 1, device_type: "keyboard" }, { pid: 2, device_type: "mouse" }]);
+  const { innerHTML } = open([{ id: "a", name: "A", devices: { 1: device, 2: { ...device, pid: 2 } } }]);
+  const [, keyboard, mouse] = innerHTML.split('class="app-profile-device"');
+  assert.ok(keyboard.includes(icon("keyboard", 20)));
+  assert.ok(mouse.includes(icon("mouse", 20)));
+  state.set("knownDeviceStates", []);
 });
 
 test("the file of a profile is revealed under the same name as the config folder", () => {

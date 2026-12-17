@@ -4,7 +4,8 @@ import { noProfileHtml, pageHeaderHtml } from "../components/page-header.js";
 import { badgeHtml, factsHtml } from "../components/rows.js";
 import { icon } from "../icons.js";
 import {
-  applyProfile, createProfile, deviceName, editProfile, findProfile, knownState, refreshProfiles, storeProfile, syncDraft,
+  applyProfile, createProfile, deviceName, editProfile, findProfile, isKeyboard, knownState, refreshProfiles, storeProfile,
+  syncDraft,
 } from "../session.js";
 import { state } from "../state.js";
 import { esc, onAction, pressed, setHtml } from "../utils/dom.js";
@@ -43,7 +44,7 @@ export function mountProfiles(root) {
   function deviceHtml(device) {
     return `
       <div class="app-profile-device">
-        ${icon("keyboard", 20)}
+        ${icon(isKeyboard(device.pid) ? "keyboard" : "mouse", 20)}
         <span class="app-profile-device-text">
           <b>${esc(deviceName(device.pid))}</b>
           ${factsHtml([

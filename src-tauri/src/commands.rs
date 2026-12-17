@@ -124,6 +124,7 @@ impl From<&Settings> for SettingsDto {
 pub struct DeviceStateDto {
     pub pid: u16,
     pub name: String,
+    pub device_type: Option<String>,
     pub firmware: Option<String>,
     pub serial: Option<String>,
     pub last_lighting: Option<LightingEffect>,
@@ -138,9 +139,11 @@ pub struct DeviceStateDto {
 
 impl DeviceStateDto {
     pub fn new(s: &DeviceState, database: &DeviceDatabase) -> Self {
+        let descriptor = database.lookup(s.pid);
         Self {
             pid: s.pid,
             name: s.name.clone(),
+            device_type: descriptor.map(|d| device_type_str(d.device_type).to_string()),
             firmware: s.firmware.clone(),
             serial: s.serial.clone(),
             last_lighting: s.last_lighting.clone(),
@@ -148,8 +151,7 @@ impl DeviceStateDto {
             last_dpi: s.last_dpi,
             last_poll_rate: s.last_poll_rate,
             keyboard_layout: s.keyboard_layout,
-            firmware_keys: database
-                .lookup(s.pid)
+            firmware_keys: descriptor
                 .map(|d| d.firmware_keys.clone())
                 .unwrap_or_default(),
             connected: s.connected,

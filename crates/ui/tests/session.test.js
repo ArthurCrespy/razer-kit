@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { draftButtonsHtml, editorActions, remapErrorHtml } from "../scripts/components/page-header.js";
-import { draft, editBrightness, editLighting, editRemap, followBrightnessKeys, reloadDraft, saveToDevice, unreachableKeys } from "../scripts/session.js";
+import {
+  draft, editBrightness, editLighting, editRemap, followBrightnessKeys, isKeyboard, reloadDraft, saveToDevice, unreachableKeys,
+} from "../scripts/session.js";
 import { state } from "../scripts/state.js";
 import { controlsToLighting, profileToControls } from "../scripts/utils/lighting.js";
 
@@ -130,6 +132,13 @@ test("a mapping of a profile that is not active does not run", async () => {
   editRemap({ key_mappings: [mapping] });
   await settle();
   assert.deepEqual(sent, []);
+});
+
+test("an unplugged mouse is still a mouse", () => {
+  state.set("connectedDevices", []);
+  state.set("knownDeviceStates", [{ pid: PID, device_type: "keyboard" }, { pid: 2, device_type: "mouse" }]);
+  assert.deepEqual([PID, 2].map(isKeyboard), [true, false]);
+  state.set("knownDeviceStates", []);
 });
 
 test("the keys handled by the firmware depend on the device", () => {

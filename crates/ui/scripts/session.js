@@ -30,7 +30,8 @@ export const currentProfile = () => findProfile(state.get("editingProfileId")) ?
 
 export const currentPid = () => state.get("selectedPid");
 
-export const isKeyboard = (pid) => (connectedDevice(pid)?.device_type ?? "keyboard").toLowerCase() === "keyboard";
+export const isKeyboard = (pid) =>
+  ((connectedDevice(pid) ?? knownState(pid))?.device_type ?? "keyboard").toLowerCase() === "keyboard";
 
 // Keys whose presses the app never sees. rdev does not report Menu on Linux
 export const unreachableKeys = (pid) =>
