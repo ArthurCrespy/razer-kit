@@ -51,7 +51,7 @@ export function mountMacros(root) {
   function assignedHtml(macro) {
     const [mapping] = mappingsOf(macro.id);
     const text = mapping
-      ? `${keyLabel(mapping.source)} · ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
+      ? `${keyLabel(mapping.source)} on ${mapping.layer === "standard" ? "Standard" : "Hypershift"}`
       : "Not assigned";
     return `
       <span class="rk-field">
